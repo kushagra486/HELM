@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:worker": "esbuild worker/src/index.ts --format=esm --outfile=worker/helm-scheduler.js"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.0",

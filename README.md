@@ -13,9 +13,9 @@ Private dashboard that registers all your projects across many provider accounts
 | Routes (thin) | `app/` | each `page.tsx` just points at its feature; `app/api/*` are the HTTP endpoints |
 | Core logic (tested) | `lib/` | `hub.ts` orchestration, `vault.ts`, `checker.ts`, `analysis.ts`, `keys.ts`, `ingest.ts`, `providers/*` |
 | Data | `supabase/migrations/` | schema (idempotent) |
-| Scheduler | `worker/` | Cloudflare Worker cron: calls the check endpoint every 5 min |
+| Scheduler | `worker/` | Cloudflare Worker cron: calls the check endpoint every 5 min (`helm-scheduler.js` is pasted into the dashboard, see docs/DEPLOY.md) |
 | Shared UI | `components/charts.tsx` | dependency-free SVG charts |
-| CI/CD | `.github/workflows/` | `ci.yml`, `deploy.yml` (migrate + Vercel), `scheduler.yml` (deploys the Cloudflare Worker), `monitor.yml` (manual fallback) |
+| CI/CD | `.github/workflows/` | `ci.yml`, `deploy.yml` (migrate + Vercel), 3 GitHub secrets only |
 | Docs | `docs/` | design, plan, `DEPLOY.md` |
 
 ## Develop

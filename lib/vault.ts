@@ -1,13 +1,16 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
 export class VaultError extends Error {}
 
-const key = (): Buffer => {
+/** HUB_MASTER_KEY: either a base64-encoded 32-byte key (legacy) or any random passphrase of 32+ characters (hashed to 32 bytes). */
+export const masterKey = (): Buffer => {
   const raw = process.env.HUB_MASTER_KEY
-  const k = raw ? Buffer.from(raw, 'base64') : Buffer.alloc(0)
-  if (k.length !== 32) throw new VaultError('HUB_MASTER_KEY must be 32 bytes (base64)')
-  return k
+  if (!raw) throw new VaultError('HUB_MASTER_KEY is not set')
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) { const b = Buffer.from(raw, 'base64'); if (b.length === 32) return b }
+  if (raw.length < 32) throw new VaultError('HUB_MASTER_KEY must be at least 32 random characters')
+  return createHash('sha256').update(`helm-vault-v1:${raw}`).digest()
 }
+const key = masterKey
 
 export const encrypt = (plain: string): string => {
   const iv = randomBytes(12)

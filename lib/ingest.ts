@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { VaultError } from './vault'
+import { masterKey } from './vault'
 
-const secret = () => { const k = process.env.HUB_MASTER_KEY; if (!k) throw new VaultError('HUB_MASTER_KEY missing'); return Buffer.from(k, 'base64') }
+const secret = () => masterKey()
 export const ingestToken = (projectId: string): string => createHmac('sha256', secret()).update(`ingest:${projectId}`).digest('hex').slice(0, 40)
 export const verifyIngestToken = (projectId: string, token: string): boolean => {
   const a = Buffer.from(ingestToken(projectId)), b = Buffer.from(String(token ?? ''))

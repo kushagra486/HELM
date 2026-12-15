@@ -1,0 +1,93 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MemoryStore } from '@/lib/store'
+import { Hub } from '@/lib/hub'
+import { decrypt } from '@/lib/vault'
+import { AuthError, type ProviderAdapter } from '@/lib/providers/types'
+
+const adapter = (over: Partial<ProviderAdapter> = {}): ProviderAdapter => ({
+  verify: async () => ({ ok: true, identity: 'me' }),
+  listResources: async () => [{ externalId: 'x1', name: 'shop', url: 'https://shop.test', kind: 'site' }],
+  ...over,
+})
+
+let store: MemoryStore, alerts: any[], hub: Hub, check: any
+const mk = (ad = adapter()) => new Hub({ store, getAdapter: () => ad, sendAlert: async (...a: any[]) => { alerts.push(a) }, check: (u: string) => check(u), now: () => new Date('2026-12-15T00:00:00Z') })
+beforeEach(() => { store = new MemoryStore(); alerts = []; check = vi.fn(async () => ({ status: 'up', latencyMs: 50, httpCode: 200 })); hub = mk() })
+
+describe('accounts', () => {
+  it('stores encrypted token and returns only a mask', async () => {
+    const a = await hub.addAccount({ provider: 'vercel', label: 'Vercel A', token: 'tok_abcdef1234' })
+    expect(JSON.stringify(a)).not.toContain('tok_abcdef1234'); expect(a.tokenMask).toBe('••••1234')
+    expect(decrypt(store.accounts[0].encryptedToken)).toBe('tok_abcdef1234')
+  })
+  it('rejects a token that fails verify', async () => {
+    hub = mk(adapter({ verify: async () => ({ ok: false }) }))
+    await expect(hub.addAccount({ provider: 'github', label: 'x', token: 'bad' })).rejects.toThrow(/verify/i)
+    expect(store.accounts).toHaveLength(0)
+  })
+  it('same project name in two accounts does not collide; import is idempotent', async () => {
+    const a = await hub.addAccount({ provider: 'vercel', label: 'A', token: 'aaaa1111' })
+    const b = await hub.addAccount({ provider: 'vercel', label: 'B', token: 'bbbb2222' })
+    await hub.importFromAccount(a.id); await hub.importFromAccount(b.id); await hub.importFromAccount(a.id)
+    expect(store.projects).toHaveLength(2)
+    expect(new Set(store.projects.map(p => p.hostAccountId)).size).toBe(2)
+  })
+  it('revoked token marks only that account needs_attention', async () => {
+    const a = await hub.addAccount({ provider: 'vercel', label: 'A', token: 'aaaa1111' })
+    const b = await hub.addAccount({ provider: 'vercel', label: 'B', token: 'bbbb2222' })
+    let calls = 0
+    hub = mk(adapter({ listResources: async () => { if (calls++ === 0) throw new AuthError('401'); return [] } }))
+    await hub.importFromAccount(a.id).catch(() => {}); await hub.importFromAccount(b.id)
+    expect((await store.getAccount(a.id))!.status).toBe('needs_attention'); expect((await store.getAccount(b.id))!.status).toBe('ok')
+  })
+})
+
+describe('cron', () => {
+  const seed = () => store.addProject({ name: 'shop', url: 'https://shop.test', autorecover: false })
+  it('opens exactly one incident and alert after 3 downs, even when run concurrently', async () => {
+    await seed(); check.mockResolvedValue({ status: 'down', latencyMs: 10 })
+    await hub.runChecks(); await hub.runChecks()
+    await Promise.all([hub.runChecks(), hub.runChecks()])
+    expect(store.incidents).toHaveLength(1)
+    expect(alerts.filter(a => a[0] === 'down')).toHaveLength(1)
+  })
+  it('sends one recovered alert', async () => {
+    await seed(); check.mockResolvedValue({ status: 'down', latencyMs: 10 })
+    for (let i = 0; i < 3; i++) await hub.runChecks()
+    check.mockResolvedValue({ status: 'up', latencyMs: 10 }); await hub.runChecks(); await hub.runChecks()
+    expect(alerts.filter(a => a[0] === 'recovered')).toHaveLength(1)
+    expect(store.incidents[0].resolvedAt).toBeTruthy()
+  })
+})
+
+describe('recovery', () => {
+  const setup = async (autorecover: boolean, redeploy?: any) => {
+    hub = mk(adapter({ redeploy }))
+    const acc = await hub.addAccount({ provider: 'vercel', label: 'A', token: 'aaaa1111', canWrite: true })
+    const p = await store.addProject({ name: 's', url: 'https://s.test', autorecover, hostAccountId: acc.id, hostRef: 'prj1' })
+    check.mockResolvedValue({ status: 'down', latencyMs: 1 }); return p
+  }
+  it('skips when autorecover is off', async () => { const rd = vi.fn(); await setup(false, rd); for (let i = 0; i < 3; i++) await hub.runChecks(); expect(rd).not.toHaveBeenCalled() })
+  it('redeploys once per incident when on', async () => { const rd = vi.fn(async () => {}); await setup(true, rd); for (let i = 0; i < 6; i++) await hub.runChecks(); expect(rd).toHaveBeenCalledTimes(1); expect(store.logs.some(l => l.kind === 'recovery:redeployed')).toBe(true) })
+  it('skips + says manual when host cannot redeploy', async () => { await setup(true, undefined); for (let i = 0; i < 3; i++) await hub.runChecks(); expect(store.logs.some(l => l.kind === 'recovery:skipped')).toBe(true) })
+})
+
+describe('secrets', () => {
+  it('lists masks only', async () => {
+    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
+    await hub.addSecret({ projectId: p.id, name: 'OPENAI_KEY', service: 'openai', value: 'sk-live-9999' })
+    const l = await hub.listSecrets(p.id); expect(JSON.stringify(l)).not.toContain('sk-live'); expect(l[0].mask).toBe('••••9999')
+  })
+  it('reveal needs recent re-auth', async () => {
+    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
+    const s = await hub.addSecret({ projectId: p.id, name: 'K', service: 'x', value: 'value-1234' })
+    await expect(hub.revealSecret(s.id, new Date('2026-12-14T23:00:00Z'))).rejects.toThrow(/re-auth/i)
+    expect(await hub.revealSecret(s.id, new Date('2026-12-14T23:58:00Z'))).toBe('value-1234')
+  })
+  it('expiring within 14 days alerts once', async () => {
+    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
+    await hub.addSecret({ projectId: p.id, name: 'K', service: 'x', value: 'v-1234', expiresAt: '2026-12-20T00:00:00Z' })
+    await hub.checkExpiries(); await hub.checkExpiries()
+    expect(alerts.filter(a => a[0] === 'expiring')).toHaveLength(1)
+  })
+})

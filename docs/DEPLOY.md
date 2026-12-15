@@ -1,4 +1,4 @@
-# Deploying Project Hub
+# Deploying Evergreen
 
 ## 1. Supabase
 1. Create a project. Run `supabase/migrations/0001_init.sql` then `0002_events.sql` (SQL editor).

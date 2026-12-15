@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { supabaseUrl, serviceRoleKey } from './supabaseEnv'
 import type { Store, ProviderAccount, Project, CheckRow, Incident, SecretRow, AlertLog, EventRow, EventKind } from './store'
 
 const must = <T>(r: { data: T | null; error: any }): T => { if (r.error) throw new Error(r.error.message); return r.data as T }
@@ -63,4 +64,4 @@ export class SupabaseStore implements Store {
   async log(a: Omit<AlertLog, 'id' | 'at'>) { must(await this.db.from('alert_log').insert({ project_id: a.projectId, kind: a.kind, detail: a.detail }).select()) }
   async listLog(pid?: string): Promise<AlertLog[]> { let q = this.db.from('alert_log').select().order('at', { ascending: false }).limit(100); if (pid) q = q.eq('project_id', pid); return must(await q).map((r: any) => ({ id: r.id, projectId: r.project_id ?? undefined, kind: r.kind, detail: r.detail, at: r.at })) }
 }
-export const serviceClient = () => createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+export const serviceClient = () => createClient(supabaseUrl()!, serviceRoleKey()!, { auth: { persistSession: false } })

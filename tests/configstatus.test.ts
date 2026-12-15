@@ -11,6 +11,11 @@ describe('configStatus', () => {
     expect(configStatus({})).toMatchObject({ owners: 0, masterKey: false, cronSecret: false, serviceRole: false, supabase: false })
     expect(configStatus({ ...good, HUB_MASTER_KEY: 'short' }).masterKey).toBe(false); expect(configStatus({ ...good, CRON_SECRET: 'short' }).cronSecret).toBe(false)
   })
+  it('reports whether the Supabase key values are well-formed (yes/no only)', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSJ9.signaturevalue123456'
+    expect(configStatus({ ...good, SUPABASE_ANON_KEY: jwt, SUPABASE_SERVICE_ROLE_KEY: jwt })).toMatchObject({ anonKeyWellFormed: true, serviceKeyWellFormed: true })
+    expect(configStatus({ ...good, SUPABASE_ANON_KEY: `"${jwt}"`, SUPABASE_SERVICE_ROLE_KEY: 'a b' })).toMatchObject({ anonKeyWellFormed: false, serviceKeyWellFormed: false })
+  })
   it('storage is true only when all four S3 values are set', () => {
     expect(configStatus({ ...good, S3_ENDPOINT: 'e', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' }).storage).toBe(true); expect(configStatus({ ...good, S3_ENDPOINT: 'e', S3_BUCKET: 'b' }).storage).toBe(false)
   })

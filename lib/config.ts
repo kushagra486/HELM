@@ -1,5 +1,6 @@
 import { ownerEmails } from './owners'
 import { masterKey } from './vault'
+import { cleanKey } from './supabaseEnv'
 
 type Env = Record<string, string | undefined>
 
@@ -11,6 +12,8 @@ export const configStatus = (env: Env = process.env) => {
     masterKey: withEnv(() => masterKey().length === 32) === true,
     cronSecret: (env.CRON_SECRET ?? '').length >= 16,
     serviceRole: !!env.SUPABASE_SERVICE_ROLE_KEY,
+    anonKeyWellFormed: !!cleanKey(env.SUPABASE_ANON_KEY),
+    serviceKeyWellFormed: !!cleanKey(env.SUPABASE_SERVICE_ROLE_KEY),
     supabase: !!(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     storage: !!(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY),
   }

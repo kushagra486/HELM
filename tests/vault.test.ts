@@ -13,9 +13,8 @@ describe('vault', () => {
     process.env.HUB_MASTER_KEY = Buffer.alloc(32, 9).toString('base64')
     expect(() => decrypt(b)).toThrow(VaultError); process.env.HUB_MASTER_KEY = old
   })
-  it('masks', () => {
-    expect(mask('abcd1234')).toBe('••••1234')
-    expect(mask('abc')).toBe('••••')
+  it('masks completely: no character of the secret is ever shown (the dashboard has no login)', () => {
+    expect(mask('abcd1234')).toBe('••••••••'); expect(mask('abc')).toBe('••••••••'); expect(mask('abcd1234')).not.toContain('1234')
   })
   it('accepts a long passphrase from a password manager as the master key', () => {
     const old = process.env.HUB_MASTER_KEY; process.env.HUB_MASTER_KEY = 'Xk9#mQ2vLp7$wZr4Tn8!bYc3Hd6@Jf5G-aB'

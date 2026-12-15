@@ -1,15 +1,12 @@
 import { NextResponse } from 'next/server'
-import { requireOwner } from '@/lib/auth'
 import { makeHub } from '@/lib/server'
 import { mask } from '@/lib/vault'
 
 export async function GET() {
-  if (!(await requireOwner())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const { store } = makeHub()
   return NextResponse.json((await store.listAccounts()).map(a => ({ id: a.id, provider: a.provider, label: a.label, status: a.status, canWrite: a.canWrite })))
 }
 export async function POST(req: Request) {
-  if (!(await requireOwner())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const b = await req.json()
   try {
     const { hub } = makeHub()

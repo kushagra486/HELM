@@ -1,18 +1,17 @@
 # Deploying Helm
 
+> **⚠ Helm has no login.** Anyone who knows or finds its web address can open it, see your projects and connected accounts, add or remove entries, import projects, trigger redeploys and run backups. Stored tokens and keys stay encrypted and are never shown (not even the last characters), and there is no "reveal" feature. Keep the address private, do not share it or post screenshots, and if you ever want protection again (Cloudflare Access, Vercel Authentication, or a login added back from this repo's history) ask for it.
+
 ## 1. Supabase
 1. Use a Supabase account dedicated to Helm (separate email, long unique password, authenticator login on that account too). Create a project. Migrations in `supabase/migrations/` are applied automatically by the Deploy workflow (or paste them into the SQL editor).
-2. Auth → turn **off** "Allow new users to sign up". Create your single user (Auth → Users) with email + strong password.
-3. Auth → Multi-Factor → enable TOTP.
-4. Copy: Project URL, `anon` key, `service_role` key.
+2. Helm uses Supabase only as its database (no Supabase Auth). You can switch off "Allow new users to sign up" under Authentication anyway.
+3. Copy: Project URL, `anon` key, `service_role` key.
 
 ## 2. Environment variables (Vercel project settings)
 | Name | Value |
 |---|---|
 | `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` | project URL |
-| `SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role key (server only, never `NEXT_PUBLIC_`) |
-| `OWNER_EMAIL`, `OWNER_EMAIL_1`, `OWNER_EMAIL_2`, `OWNER_EMAIL_3` | the emails allowed to sign in (up to any of these; each must also exist as a login in Supabase Auth and enrol its own authenticator app). Nobody else can pass |
 | `HUB_MASTER_KEY` | a random password of 32+ characters (use your password manager's generator; or `openssl rand -base64 32`) — **back this up elsewhere**; losing it makes every saved key unreadable. Changing it breaks existing secrets and ingest tokens |
 | `CRON_SECRET` | `openssl rand -hex 24` |
 | `HUB_URL` | your hub's public URL (shown in app snippets) |

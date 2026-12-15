@@ -1,4 +1,4 @@
-import { AutoRecoverToggle, AddSecretForm, RevealButton } from '@/features/projects/forms'
+import { AutoRecoverToggle, AddSecretForm } from '@/features/projects/forms'
 import { notFound } from 'next/navigation'
 import { makeHub } from '@/lib/server'
 import { ingestToken } from '@/lib/ingest'
@@ -26,7 +26,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     <h2>Recovery</h2><AutoRecoverToggle id={p.id} on={p.autorecover} canRedeploy={!!(host?.canWrite && getAdapter(host.provider).redeploy)} />
     <h2>Incidents</h2>{incidents.length ? <table><tbody>{incidents.map(i => <tr key={i.id}><td>{i.startedAt.slice(0, 16).replace('T', ' ')}</td><td>{i.resolvedAt ? `resolved ${i.resolvedAt.slice(0, 16).replace('T', ' ')}` : <span className="err">ongoing</span>}</td></tr>)}</tbody></table> : <p className="muted">None. 🎉</p>}
     <h2>API & LLM keys</h2>
-    <table><thead><tr><th>Name</th><th>Service</th><th>Status</th><th>Value</th><th>Expires</th></tr></thead><tbody>{secrets.map(s => <tr key={s.id}><td>{s.name}</td><td>{s.service}</td><td><Dot status={statusOf(s.id)} />{statusOf(s.id)}</td><td><code>{s.mask}</code> <RevealButton id={s.id} /></td><td>{s.expiresAt?.slice(0, 10) ?? '—'}</td></tr>)}</tbody></table>
+    <table><thead><tr><th>Name</th><th>Service</th><th>Status</th><th>Value</th><th>Expires</th></tr></thead><tbody>{secrets.map(s => <tr key={s.id}><td>{s.name}</td><td>{s.service}</td><td><Dot status={statusOf(s.id)} />{statusOf(s.id)}</td><td><code>{s.mask}</code></td><td>{s.expiresAt?.slice(0, 10) ?? '—'}</td></tr>)}</tbody></table>
     <AddSecretForm projectId={p.id} />
     <h2>Errors & crashes (30d)</h2>
     <div className="cgrid"><BarChart title="Errors per day" goodLabel="" badLabel="errors" data={errDays.map(d => ({ label: d.day, value: 0, value2: d.bad }))} /><BarChart title="LLM / API calls per day" data={usage.map(d => ({ label: d.day, value: d.calls - d.errors, value2: d.errors }))} /></div>

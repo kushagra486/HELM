@@ -24,7 +24,6 @@ export type HubDeps = {
   storageBudget?: StorageBudget
 }
 
-const REAUTH_WINDOW_MS = 5 * 60_000
 const EXPIRY_WARN_MS = 14 * 86_400_000
 
 export class Hub {
@@ -110,11 +109,6 @@ export class Hub {
   async listSecrets(projectId?: string) {
     return (await this.d.store.listSecrets(projectId)).map(s => ({ id: s.id, projectId: s.projectId, name: s.name, service: s.service, expiresAt: s.expiresAt, mask: mask(decrypt(s.encryptedValue)) }))
   }
-  async revealSecret(id: string, lastAuthAt: Date) {
-    if (this.now().getTime() - lastAuthAt.getTime() > REAUTH_WINDOW_MS) throw new Error('Please re-auth to reveal secrets')
-    const s = await this.d.store.getSecret(id); if (!s) throw new Error('Unknown secret')
-    return decrypt(s.encryptedValue)
-  }
   async checkExpiries() {
     const now = this.now().getTime()
     for (const s of await this.d.store.listSecrets()) {
@@ -179,10 +173,6 @@ export class Hub {
     let secretId: string | undefined
     if (kind === 'usage' && data.keyName) secretId = (await this.d.store.listSecrets(projectId)).find(x => x.name === data.keyName)?.id
     await this.d.store.addEvent({ kind, projectId, secretId, at: this.now().toISOString(), data })
-  }
-
-  async recordHubLogin(i: { ok: boolean; ip?: string; ua?: string; email?: string; reason?: 'ok' | 'not_owner' | 'bad_credentials' | 'reauth'; detail?: string }) {
-    await this.d.store.addEvent({ kind: 'hub_login', at: this.now().toISOString(), data: { ok: i.ok, ip: i.ip, ua: i.ua?.slice(0, 200), email: i.email, reason: i.reason, detail: i.detail } })
   }
 
   async checkKeys() {

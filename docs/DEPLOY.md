@@ -28,10 +28,11 @@ A tiny Worker calls `/api/cron/check` every 5 minutes. It is free (5 cron trigge
 Rebuild the file after editing `worker/src/index.ts` with `npm run build:worker`.
 That one call also runs: every 6 h, account sync; hourly, key checks + expiry warnings; daily, 00:00 UTC analysis snapshot, 01:00 UTC backup, 02:00 UTC retention clean-up (checks 30 days, events and log 90 days, analysis snapshots kept).
 
-## 3b. GitHub Actions secrets: only three
-Repo → Settings → Secrets and variables → Actions: `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`.
-The Vercel team/project IDs and the Supabase project ref are not secrets and live in `.github/workflows/deploy.yml`.
-Pushing to `main` runs CI, applies new DB migrations, then deploys to Vercel production (Vercel's own Git auto-deploy is switched off in `vercel.json`, so there are no double deploys).
+## 3b. GitHub Actions secret: only one
+Repo → Settings → Secrets and variables → Actions: `VERCEL_TOKEN`.
+The Vercel team/project IDs are not secrets and live in `.github/workflows/deploy.yml`.
+Pushing to `main` runs CI and then deploys to Vercel production (Vercel's own Git auto-deploy is switched off in `vercel.json`, so there are no double deploys).
+**Database changes are not part of the deploy.** The tables in `supabase/migrations/` are idempotent SQL; apply any new migration yourself in the Supabase SQL editor (or ask Claude to apply it) before merging code that needs it. To automate this later, add a `supabase db push --remote --yes` job with the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets.
 
 ## 3c. Backups on Cloudflare R2
 Helm backs up its data once a day (01:00 UTC) to an R2 bucket and keeps the newest 14. Secrets and tokens stay encrypted in every backup.

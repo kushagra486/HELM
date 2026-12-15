@@ -15,7 +15,7 @@ Private dashboard that registers all your projects across many provider accounts
 | Data | `supabase/migrations/` | schema (idempotent) |
 | Scheduler | `worker/` | Cloudflare Worker cron: calls the check endpoint every 5 min (`helm-scheduler.js` is pasted into the dashboard, see docs/DEPLOY.md) |
 | Shared UI | `components/charts.tsx` | dependency-free SVG charts |
-| CI/CD | `.github/workflows/` | `ci.yml`, `deploy.yml` (migrate + Vercel), 3 GitHub secrets only |
+| CI/CD | `.github/workflows/` | `ci.yml`, `deploy.yml` (CI then Vercel), 1 GitHub secret (`VERCEL_TOKEN`) |
 | Docs | `docs/` | design, plan, `DEPLOY.md` |
 
 ## Develop

@@ -26,17 +26,24 @@ The `Monitor` GitHub Actions workflow calls `/api/cron/check` every 5 minutes (n
 `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash).
 Pushing to `main` runs CI, applies new DB migrations, then deploys to Vercel production.
 
-## 3c. Free storage for backups (optional)
-Helm backs up its data (secrets and tokens stay encrypted) once a day to any S3-compatible bucket and keeps the newest 14. Set:
-`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (optional, default `auto`).
+## 3c. Backups on Cloudflare R2
+Helm backs up its data once a day (01:00 UTC) to an R2 bucket and keeps the newest 14. Secrets and tokens stay encrypted in every backup.
 
-| Provider | Free allowance (check their pricing page, these change) | Endpoint example |
-|---|---|---|
-| Cloudflare R2 | 10 GB storage, free egress, 1M writes + 10M reads / month | `https://<account-id>.r2.cloudflarestorage.com` |
-| Backblaze B2 | first 10 GB free; may ask for a payment method | `https://s3.<region>.backblazeb2.com` |
-| Supabase Storage | 1 GB, shared with your Supabase project; S3 access in project settings | `https://<ref>.supabase.co/storage/v1/s3` |
+1. Cloudflare dashboard → **R2 Object Storage** → enable R2 (the free allowance is 10 GB storage, free downloads, 1M writes + 10M reads per month; Cloudflare may ask for a payment method to enable R2).
+2. **Create bucket** → name it e.g. `helm-backups`. Leave it **private** (do not enable public access / r2.dev).
+3. R2 overview → **Manage API tokens** → **Create API token** → permission **Object Read & Write**, scoped to that one bucket only. Copy the **Access Key ID** and **Secret Access Key** (shown once).
+4. In Vercel, set:
+   | Name | Value |
+   |---|---|
+   | `S3_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (account ID is on the R2 overview page) |
+   | `S3_BUCKET` | `helm-backups` |
+   | `S3_ACCESS_KEY_ID` | the Access Key ID |
+   | `S3_SECRET_ACCESS_KEY` | the Secret Access Key |
+   | `S3_REGION` | `auto` |
+5. Redeploy, open **Accounts → Storage & backups**, click **Back up now**, and confirm a `backups/<date>.json.gz` file appears.
 
-A backup is a gzipped JSON of all tables. Keep `HUB_MASTER_KEY` safe: without it the encrypted values in a backup cannot be read.
+Enter the keys only in Vercel's settings, never in chat or the repo. Keep `HUB_MASTER_KEY` safe: without it the encrypted values inside a backup cannot be read.
+Other S3-compatible providers (Backblaze B2, Supabase Storage) work with the same five variables.
 
 ## 4. Watch the watcher
 The hub cannot report its own outage. Add `GET https://<hub>/api/health` to a free external pinger (UptimeRobot, Better Stack) that emails you.

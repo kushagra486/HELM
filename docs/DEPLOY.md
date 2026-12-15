@@ -26,7 +26,7 @@ A failed run (wrong secret, Helm down) shows as a failed cron run in Cloudflare 
 
 ## 3b. GitHub Actions secrets (repo → Settings → Secrets and variables → Actions)
 `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash), `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`.
-Pushing to `main` runs CI, applies new DB migrations, deploys to Vercel production, and deploys the scheduler Worker when `worker/` changes.
+Pushing to `main` runs CI, applies new DB migrations, deploys to Vercel production (Vercel's own Git auto-deploy is switched off in `vercel.json` so there are no double deploys), and deploys the scheduler Worker when `worker/` changes.
 
 ## 3c. Backups on Cloudflare R2
 Helm backs up its data once a day (01:00 UTC) to an R2 bucket and keeps the newest 14. Secrets and tokens stay encrypted in every backup.

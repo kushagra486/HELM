@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import { post } from '@/lib/client'
+import { PasswordField } from '@/components/PasswordField'
 
 export const LoginForm = () => {
   const r = useRouter(); const [err, setErr] = useState('')
-  return (<form className="card" style={{ maxWidth: 360, margin: '10vh auto', display: 'grid', gap: 10 }} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await post('/api/login', { email: f.get('email'), password: f.get('password') }); r.push('/') } catch (x) { setErr((x as Error).message) } }}>
-    <h1>⎈ Helm</h1><p className="muted">Sign in</p><input name="email" type="email" placeholder="Email" required autoComplete="username" /><input name="password" type="password" placeholder="Password" required autoComplete="current-password" /><button>Continue</button>{err && <p className="err" role="alert">{err}</p>}</form>)
+  return (<form className="card" style={{ maxWidth: 360, margin: '10vh auto', display: 'grid', gap: 10 }} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await post('/api/login', { email: String(f.get('email') ?? '').trim(), password: f.get('password') }); r.push('/') } catch (x) { setErr((x as Error).message) } }}>
+    <h1>⎈ Helm</h1><p className="muted">Sign in</p><input name="email" type="email" inputMode="email" placeholder="Email" required autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} /><PasswordField /><button>Continue</button>{err && <p className="err" role="alert">{err}</p>}</form>)
 }
 
 export const MfaForm = () => {

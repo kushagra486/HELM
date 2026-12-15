@@ -89,3 +89,22 @@ describe('overview resource kinds', () => {
     const r = (await hub.overview()).apps[0].projects; expect(r.map(x => [x.name, x.kind, x.provider])).toEqual([['r', 'repo', 'github'], ['d', 'deployment', 'vercel'], ['b', 'backend', 'supabase'], ['m', 'manual', undefined]])
   })
 })
+
+describe('reports from apps (shared key, app name)', () => {
+  it('stores the report under the app, links the key by name, and counts it in the app usage', async () => {
+    const a = await hub.createApp('Jarvis'); const k = await hub.addSecret({ name: 'GROQ_API_KEY', service: 'groq', value: 'gsk-test-1234' }); await hub.linkKey(k.id, a.id)
+    await hub.ingestForApp(' jarvis ', { kind: 'usage', service: 'groq', model: 'llama-3.3-70b', keyName: 'GROQ_API_KEY', tokensIn: 100, tokensOut: 20, ok: true, latencyMs: 400 })
+    const e = store.events[0]; expect(e).toMatchObject({ kind: 'usage', secretId: k.id }); expect(e.data.app).toBe('Jarvis')
+    const o = await hub.overview(); expect(o.apps[0].usage).toMatchObject({ calls: 1, tokens: 120 }); expect(o.llm.find(x => x.service === 'groq')!.usage.tokens).toBe(120)
+  })
+  it('rejects an unknown app and an unknown kind, and drops anything that looks like a secret', async () => {
+    await hub.createApp('Jarvis')
+    await expect(hub.ingestForApp('Nope', { kind: 'usage' })).rejects.toThrow(/unknown app/i); await expect(hub.ingestForApp('Jarvis', { kind: 'weird' } as any)).rejects.toThrow(/kind/i)
+    await hub.ingestForApp('Jarvis', { kind: 'usage', model: 'm', tokensIn: 1, tokensOut: 1, apiKey: 'sk-LEAK-1234', authorization: 'Bearer LEAK', prompt: 'my private prompt' } as any)
+    expect(JSON.stringify(store.events)).not.toMatch(/LEAK|private prompt/)
+  })
+  it('error reports are grouped with the app named', async () => {
+    await hub.createApp('Nova'); await hub.ingestForApp('Nova', { kind: 'error', message: 'User 5 not found', route: '/api/x' }); await hub.ingestForApp('Nova', { kind: 'error', message: 'User 9 not found' })
+    const { groupErrors } = await import('@/lib/analysis'); const g = groupErrors(store.events as any); expect(g[0]).toMatchObject({ count: 2, apps: ['Nova'] })
+  })
+})

@@ -5,11 +5,11 @@ export type ProviderAccount = { id: string; provider: Provider; label: string; e
 export type AppLinkKind = 'repo' | 'deployment' | 'backend' | 'llm' | 'worker' | 'other'
 export type App = { id: string; name: string; notes?: string }
 export type AppLink = { id: string; appId: string; kind: AppLinkKind; label: string; url?: string; ref?: string; provider?: string }
-export type Project = { id: string; appId?: string; name: string; url: string; hostAccountId?: string; repoAccountId?: string; hostRef?: string; notes?: string; autorecover: boolean; externalKey?: string }
-export type CheckRow = { id: string; projectId: string; status: CheckStatus; latencyMs: number; httpCode?: number; at: string }
+export type Project = { id: string; appId?: string; healthUrl?: string; bypassEncrypted?: string; name: string; url: string; hostAccountId?: string; repoAccountId?: string; hostRef?: string; notes?: string; autorecover: boolean; externalKey?: string }
+export type CheckRow = { id: string; projectId: string; status: CheckStatus; latencyMs: number; httpCode?: number; detail?: string; at: string }
 export type Incident = { id: string; projectId: string; startedAt: string; resolvedAt?: string; recoveryTried?: boolean }
 export type SecretRow = { id: string; projectId?: string; name: string; service: string; encryptedValue: string; expiresAt?: string; expiryAlerted?: boolean }
-export type EventKind = 'usage' | 'error' | 'login' | 'hub_login' | 'keycheck' | 'analysis'
+export type EventKind = 'usage' | 'error' | 'login' | 'hub_login' | 'keycheck' | 'analysis' | 'deploy' | 'ci' | 'status'
 export type EventRow = { id: string; kind: EventKind; projectId?: string; secretId?: string; at: string; data: Record<string, any> }
 export type AlertLog = { id: string; projectId?: string; kind: string; at: string; detail: string }
 
@@ -43,6 +43,8 @@ export interface Store {
   upsertLink(l: Omit<AppLink, 'id'>): Promise<AppLink>
   listLinks(): Promise<AppLink[]>
   setProjectApp(projectId: string, appId: string | null): Promise<void>
+  /** null clears a value; leaving a key out leaves it as it is. */
+  setProjectHealth(projectId: string, h: { healthUrl?: string | null; bypassEncrypted?: string | null }): Promise<void>
   linkSecret(secretId: string, appId: string): Promise<void>
   listSecretApps(): Promise<{ secretId: string; appId: string }[]>
   /** Delete history older than the cutoffs (ISO). Analysis snapshots are kept forever. Returns rows removed. */
@@ -91,6 +93,7 @@ export class MemoryStore implements Store {
   }
   async listLinks() { return this.links }
   async setProjectApp(projectId: string, appId: string | null) { const p = this.projects.find(x => x.id === projectId); if (p) p.appId = appId ?? undefined }
+  async setProjectHealth(projectId: string, h: { healthUrl?: string | null; bypassEncrypted?: string | null }) { const p = this.projects.find(x => x.id === projectId); if (!p) return; if ('healthUrl' in h) p.healthUrl = h.healthUrl ?? undefined; if ('bypassEncrypted' in h) p.bypassEncrypted = h.bypassEncrypted ?? undefined }
   async linkSecret(secretId: string, appId: string) { if (!this.secretApps.some(x => x.secretId === secretId && x.appId === appId)) this.secretApps.push({ secretId, appId }) }
   async listSecretApps() { return this.secretApps }
   async prune(c: { checks: string; events: string; logs: string }) {

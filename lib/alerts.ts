@@ -1,6 +1,6 @@
 import type { AlertKind, AlertTarget } from './hub'
 
-const subject = (k: AlertKind, p: AlertTarget) => ({ down: `🔴 ${p.name} is DOWN`, recovered: `🟢 ${p.name} recovered`, expiring: `🟡 Expiry warning: ${p.name}`, key: `🔑 API key rejected: ${p.name}`, storage: `📦 Storage warning: ${p.name}` })[k]
+const subject = (k: AlertKind, p: AlertTarget) => ({ down: `🔴 ${p.name} is DOWN`, recovered: `🟢 ${p.name} recovered`, expiring: `🟡 Expiry warning: ${p.name}`, key: `🔑 API key rejected: ${p.name}`, storage: `📦 Storage warning: ${p.name}`, deploy: `🚧 Deploy / CI problem: ${p.name}` })[k]
 
 export const sendAlert = async (kind: AlertKind, project: AlertTarget, detail: string): Promise<void> => {
   const text = `${subject(kind, project)}\n${detail}${project.url ? `\n${project.url}` : ''}`

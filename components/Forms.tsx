@@ -13,7 +13,7 @@ const useAction = () => { const r = useRouter(); const [err, setErr] = useState(
 export const LoginForm = () => {
   const r = useRouter(); const [err, setErr] = useState('')
   return (<form className="card" style={{ maxWidth: 360, margin: '10vh auto', display: 'grid', gap: 10 }} onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await post('/api/login', { email: f.get('email'), password: f.get('password') }); r.push('/') } catch (x) { setErr((x as Error).message) } }}>
-    <h1>🌲 Evergreen</h1><p className="muted">Sign in</p><input name="email" type="email" placeholder="Email" required autoComplete="username" /><input name="password" type="password" placeholder="Password" required autoComplete="current-password" /><button>Continue</button>{err && <p className="err" role="alert">{err}</p>}</form>)
+    <h1>📡 Keepwatch</h1><p className="muted">Sign in</p><input name="email" type="email" placeholder="Email" required autoComplete="username" /><input name="password" type="password" placeholder="Password" required autoComplete="current-password" /><button>Continue</button>{err && <p className="err" role="alert">{err}</p>}</form>)
 }
 
 export const MfaForm = () => {

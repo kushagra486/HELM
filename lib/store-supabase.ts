@@ -1,12 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { supabaseUrl, serviceRoleKey } from './supabaseEnv'
-import type { Store, ProviderAccount, Project, CheckRow, Incident, SecretRow, AlertLog, EventRow, EventKind } from './store'
+import type { Store, App, AppLink, ProviderAccount, Project, CheckRow, Incident, SecretRow, AlertLog, EventRow, EventKind } from './store'
 
 const must = <T>(r: { data: T | null; error: any }): T => { if (r.error) throw new Error(r.error.message); return r.data as T }
 const acc = (r: any): ProviderAccount => ({ id: r.id, provider: r.provider, label: r.label, encryptedToken: r.encrypted_token, status: r.status, canWrite: r.can_write })
-const proj = (r: any): Project => ({ id: r.id, name: r.name, url: r.url, hostAccountId: r.host_account_id ?? undefined, repoAccountId: r.repo_account_id ?? undefined, hostRef: r.host_ref ?? undefined, notes: r.notes ?? undefined, autorecover: r.autorecover, externalKey: r.external_key ?? undefined })
+const proj = (r: any): Project => ({ id: r.id, name: r.name, url: r.url, hostAccountId: r.host_account_id ?? undefined, repoAccountId: r.repo_account_id ?? undefined, hostRef: r.host_ref ?? undefined, notes: r.notes ?? undefined, autorecover: r.autorecover, externalKey: r.external_key ?? undefined, appId: r.app_id ?? undefined })
 const inc = (r: any): Incident => ({ id: r.id, projectId: r.project_id, startedAt: r.started_at, resolvedAt: r.resolved_at ?? undefined, recoveryTried: r.recovery_tried })
-const sec = (r: any): SecretRow => ({ id: r.id, projectId: r.project_id, name: r.name, service: r.service, encryptedValue: r.encrypted_value, expiresAt: r.expires_at ?? undefined, expiryAlerted: r.expiry_alerted })
+const sec = (r: any): SecretRow => ({ id: r.id, projectId: r.project_id ?? undefined, name: r.name, service: r.service, encryptedValue: r.encrypted_value, expiresAt: r.expires_at ?? undefined, expiryAlerted: r.expiry_alerted })
 
 export class SupabaseStore implements Store {
   constructor(private db: SupabaseClient) {}
@@ -49,6 +49,16 @@ export class SupabaseStore implements Store {
     }
     return { checks: await del('checks', c.checks), events: await del('events', c.events, true), logs: await del('alert_log', c.logs) }
   }
+  async addApp(a: { name: string; notes?: string }): Promise<App> { const r = must(await this.db.from('apps').insert({ name: a.name, notes: a.notes }).select().single()) as any; return { id: r.id, name: r.name, notes: r.notes ?? undefined } }
+  async listApps(): Promise<App[]> { return must(await this.db.from('apps').select().order('name')).map((r: any) => ({ id: r.id, name: r.name, notes: r.notes ?? undefined })) }
+  async upsertLink(l: Omit<AppLink, 'id'>): Promise<AppLink> {
+    const r = must(await this.db.from('app_links').upsert({ app_id: l.appId, kind: l.kind, label: l.label, url: l.url, ref: l.ref, provider: l.provider }, { onConflict: 'app_id,kind,label' }).select().single()) as any
+    return { id: r.id, appId: r.app_id, kind: r.kind, label: r.label, url: r.url ?? undefined, ref: r.ref ?? undefined, provider: r.provider ?? undefined }
+  }
+  async listLinks(): Promise<AppLink[]> { return must(await this.db.from('app_links').select().order('label')).map((r: any) => ({ id: r.id, appId: r.app_id, kind: r.kind, label: r.label, url: r.url ?? undefined, ref: r.ref ?? undefined, provider: r.provider ?? undefined })) }
+  async setProjectApp(projectId: string, appId: string | null) { must(await this.db.from('projects').update({ app_id: appId }).eq('id', projectId).select()) }
+  async linkSecret(secretId: string, appId: string) { must(await this.db.from('secret_apps').upsert({ secret_id: secretId, app_id: appId }, { onConflict: 'secret_id,app_id' }).select()) }
+  async listSecretApps() { return must(await this.db.from('secret_apps').select()).map((r: any) => ({ secretId: r.secret_id, appId: r.app_id })) }
   private async dump(table: string, since?: string) {
     const out: unknown[] = []
     for (let from = 0; ; from += 1000) { // PostgREST returns at most 1000 rows per request
@@ -59,7 +69,7 @@ export class SupabaseStore implements Store {
   }
   async exportAll() {
     const since = new Date(Date.now() - 90 * 86_400_000).toISOString() // history tables: last 90 days
-    return { provider_accounts: await this.dump('provider_accounts'), projects: await this.dump('projects'), secrets: await this.dump('secrets'), incidents: await this.dump('incidents'), alert_log: await this.dump('alert_log'), checks: await this.dump('checks', since), events: await this.dump('events', since) }
+    return { provider_accounts: await this.dump('provider_accounts'), projects: await this.dump('projects'), secrets: await this.dump('secrets'), incidents: await this.dump('incidents'), alert_log: await this.dump('alert_log'), apps: await this.dump('apps'), app_links: await this.dump('app_links'), checks: await this.dump('checks', since), events: await this.dump('events', since) }
   }
   async log(a: Omit<AlertLog, 'id' | 'at'>) { must(await this.db.from('alert_log').insert({ project_id: a.projectId, kind: a.kind, detail: a.detail }).select()) }
   async listLog(pid?: string): Promise<AlertLog[]> { let q = this.db.from('alert_log').select().order('at', { ascending: false }).limit(100); if (pid) q = q.eq('project_id', pid); return must(await q).map((r: any) => ({ id: r.id, projectId: r.project_id ?? undefined, kind: r.kind, detail: r.detail, at: r.at })) }

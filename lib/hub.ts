@@ -6,7 +6,8 @@ import { gzipSync } from 'node:zlib'
 import type { ObjectStorage } from './storage'
 import { validateKey } from './keys'
 import { verifyIngestToken, sanitize } from './ingest'
-import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats } from './analysis'
+import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats, totalUsage, type Ev } from './analysis'
+import type { AppLink, AppLinkKind } from './store'
 
 export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key' | 'storage'
 export type AlertTarget = Pick<Project, 'name' | 'url'>
@@ -45,10 +46,13 @@ export class Hub {
     catch (e) { if (e instanceof AuthError) await this.d.store.updateAccount(acc.id, { status: 'needs_attention' }); throw e }
     await this.d.store.updateAccount(acc.id, { status: 'ok' })
     let added = 0
+    const norm = (x: string) => x.split('/').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const byName = new Map((await this.d.store.listApps()).map(a => [norm(a.name), a.id]))
     for (const r of resources) {
       const key = `${acc.id}:${r.externalId}`
       if (await this.d.store.findProjectByKey(key)) continue
-      await this.d.store.addProject({ name: r.name, url: r.url ?? '', externalKey: key, hostRef: r.externalId, autorecover: false, ...(r.kind === 'repo' ? { repoAccountId: acc.id } : { hostAccountId: acc.id }) })
+      const created = await this.d.store.addProject({ name: r.name, url: r.url ?? '', externalKey: key, hostRef: r.externalId, autorecover: false, ...(r.kind === 'repo' ? { repoAccountId: acc.id } : { hostAccountId: acc.id }) })
+      const appId = byName.get(norm(r.name)); if (appId) await this.d.store.setProjectApp(created.id, appId) // new imports only: an existing project is never moved
       added++
     }
     return { added, total: resources.length }
@@ -68,8 +72,10 @@ export class Hub {
 
   // ---- monitoring ----
   async runChecks() {
-    const projects = (await this.d.store.listProjects()).filter(p => p.url)
-    await Promise.all(projects.map(p => this.checkOne(p)))
+    // A repo's homepage often equals its deployment's address: check each distinct URL once, on the deployment (host) if there is one.
+    const best = new Map<string, Project>(); const key = (u: string) => u.trim().toLowerCase().replace(/\/+$/, '')
+    for (const p of (await this.d.store.listProjects()).filter(p => p.url)) { const k = key(p.url), cur = best.get(k); if (!cur || (!cur.hostAccountId && p.hostAccountId)) best.set(k, p) }
+    await Promise.all([...best.values()].map(p => this.checkOne(p)))
   }
 
   private async checkOne(p: Project) {
@@ -102,7 +108,7 @@ export class Hub {
   }
 
   // ---- secrets ----
-  async addSecret(i: { projectId: string; name: string; service: string; value: string; expiresAt?: string }) {
+  async addSecret(i: { projectId?: string; name: string; service: string; value: string; expiresAt?: string }) {
     const s = await this.d.store.addSecret({ projectId: i.projectId, name: i.name, service: i.service, encryptedValue: encrypt(i.value), expiresAt: i.expiresAt })
     return { id: s.id, name: s.name, service: s.service, mask: mask(i.value), expiresAt: s.expiresAt }
   }
@@ -114,7 +120,7 @@ export class Hub {
     for (const s of await this.d.store.listSecrets()) {
       if (!s.expiresAt || s.expiryAlerted) continue
       if (new Date(s.expiresAt).getTime() - now > EXPIRY_WARN_MS) continue
-      const p = await this.d.store.getProject(s.projectId); if (!p) continue
+      const p = (s.projectId ? await this.d.store.getProject(s.projectId) : undefined) ?? { name: s.name, url: '' } // a shared key has no project
       await this.d.sendAlert('expiring', p, `${s.name} (${s.service}) expires ${s.expiresAt.slice(0, 10)}`)
       await this.d.store.updateSecret(s.id, { expiryAlerted: true })
     }
@@ -180,10 +186,10 @@ export class Hub {
       const r = await validateKey(s.service, decrypt(s.encryptedValue))
       if (r.status === 'unchecked') continue
       const prev = (await this.d.store.listEvents({ kind: 'keycheck', secretId: s.id, limit: 1 })).at(-1)?.data.status
-      await this.d.store.addEvent({ kind: 'keycheck', projectId: s.projectId, secretId: s.id, at: this.now().toISOString(), data: { status: r.status, detail: r.detail } })
+      await this.d.store.addEvent({ kind: 'keycheck', projectId: s.projectId, secretId: s.id, at: this.now().toISOString(), data: { status: r.status, detail: r.detail, models: r.models ?? [] } })
       if (r.status === 'invalid' && prev !== 'invalid') {
-        const p = await this.d.store.getProject(s.projectId)
-        if (p) await this.d.sendAlert('key', p, `${s.name} (${s.service}) key was rejected by the provider — revoked or expired?`)
+        const p = (s.projectId ? await this.d.store.getProject(s.projectId) : undefined) ?? { name: s.name, url: '' }
+        await this.d.sendAlert('key', p, `${s.name} (${s.service}) key was rejected by the provider — revoked or expired?`)
       }
     }
   }
@@ -196,5 +202,42 @@ export class Hub {
     const snapshot = { projects, errorGroups: groupErrors(errors).slice(0, 10), usageByDay: usageByDay(usage), usageByModel: usageBy(usage, 'model').slice(0, 10), logins: loginSummary(logins, now) }
     await this.d.store.addEvent({ kind: 'analysis', at: now.toISOString(), data: snapshot })
     return snapshot
+  }
+
+  // ---- apps: one place for a project's repo, deployments, backend and AI services ----
+  async createApp(name: string, notes?: string) {
+    const clean = name.trim(); const existing = (await this.d.store.listApps()).find(a => a.name.trim().toLowerCase() === clean.toLowerCase())
+    return existing ?? this.d.store.addApp({ name: clean, notes })
+  }
+  async addLink(appId: string, l: { kind: AppLinkKind; label: string; url?: string; ref?: string; provider?: string }): Promise<AppLink> { return this.d.store.upsertLink({ appId, ...l }) }
+  async attachProject(projectId: string, appId: string) { await this.d.store.setProjectApp(projectId, appId) }
+  async linkKey(secretId: string, appId: string) { await this.d.store.linkSecret(secretId, appId) }
+
+  /** Everything the Apps and LLMs screens show. Never decrypts a secret: keys appear only as dots. */
+  async overview() {
+    const st = this.d.store; const since = new Date(this.now().getTime() - 30 * 86_400_000).toISOString()
+    const [apps, links, projects, secrets, secretApps, usageEvents, keyChecks, accounts] = await Promise.all([st.listApps(), st.listLinks(), st.listProjects(), st.listSecrets(), st.listSecretApps(), st.listEvents({ kind: 'usage', since }), st.listEvents({ kind: 'keycheck' }), st.listAccounts()])
+    const status = async (pid: string): Promise<'up' | 'slow' | 'down' | 'none'> => ((await st.openIncidentFor(pid)) ? 'down' : (await st.recentChecks(pid, 1)).at(-1)?.status ?? 'none')
+    type PV = { id: string; name: string; url: string; status: 'up' | 'slow' | 'down' | 'none'; kind: 'repo' | 'deployment' | 'backend' | 'manual'; provider?: string }
+    const pv = new Map<string, PV>(); const provOf = (id?: string) => accounts.find(a => a.id === id)?.provider
+    for (const p of projects) {
+      const provider = provOf(p.repoAccountId ?? p.hostAccountId)
+      pv.set(p.id, { id: p.id, name: p.name, url: p.url, status: await status(p.id), kind: p.repoAccountId ? 'repo' : p.hostAccountId ? (provider === 'supabase' ? 'backend' : 'deployment') : 'manual', provider })
+    }
+    const lastCheck = new Map<string, Ev>(); for (const e of keyChecks as Ev[]) if (e.secretId) lastCheck.set(e.secretId, e) // oldest -> newest, so the last one wins
+    const appName = new Map(apps.map(a => [a.id, a.name]))
+    const key = (sec: (typeof secrets)[number]) => ({ id: sec.id, name: sec.name, service: sec.service, mask: mask(''), expiresAt: sec.expiresAt, status: (lastCheck.get(sec.id)?.data.status as string) ?? 'unchecked', models: ((lastCheck.get(sec.id)?.data.models as string[]) ?? []), appNames: secretApps.filter(x => x.secretId === sec.id).map(x => appName.get(x.appId)!).filter(Boolean).sort() })
+    const worst = (xs: string[]) => (xs.includes('down') ? 'down' : xs.includes('slow') ? 'slow' : xs.includes('up') ? 'up' : 'none')
+    const appViews = apps.map(a => {
+      const ps = projects.filter(p => p.appId === a.id).map(p => pv.get(p.id)!); const ids = new Set(ps.map(p => p.id))
+      const keys = secrets.filter(sec => secretApps.some(x => x.secretId === sec.id && x.appId === a.id)).map(key)
+      return { id: a.id, name: a.name, notes: a.notes, status: worst(ps.map(p => p.status)), links: links.filter(l => l.appId === a.id), projects: ps, keys, usage: totalUsage((usageEvents as Ev[]).filter(e => e.projectId && ids.has(e.projectId))) }
+    })
+    const services = new Set<string>([...secrets.map(s => s.service), ...(usageEvents as Ev[]).map(e => String(e.data.service ?? 'unknown'))])
+    const llm = [...services].sort().map(service => {
+      const ks = secrets.filter(s => s.service === service).map(key); const ev = (usageEvents as Ev[]).filter(e => String(e.data.service ?? 'unknown') === service)
+      return { service, keys: ks, models: [...new Set(ks.flatMap(k => k.models))].sort(), usage: totalUsage(ev), byModel: usageBy(ev, 'model').slice(0, 8) }
+    })
+    return { apps: appViews, unassigned: projects.filter(p => !p.appId).map(p => pv.get(p.id)!), llm }
   }
 }

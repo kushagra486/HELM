@@ -2,10 +2,13 @@ import type { Provider } from './providers/types'
 import type { CheckStatus } from './checker'
 
 export type ProviderAccount = { id: string; provider: Provider; label: string; encryptedToken: string; status: 'ok' | 'needs_attention'; canWrite: boolean }
-export type Project = { id: string; name: string; url: string; hostAccountId?: string; repoAccountId?: string; hostRef?: string; notes?: string; autorecover: boolean; externalKey?: string }
+export type AppLinkKind = 'repo' | 'deployment' | 'backend' | 'llm' | 'worker' | 'other'
+export type App = { id: string; name: string; notes?: string }
+export type AppLink = { id: string; appId: string; kind: AppLinkKind; label: string; url?: string; ref?: string; provider?: string }
+export type Project = { id: string; appId?: string; name: string; url: string; hostAccountId?: string; repoAccountId?: string; hostRef?: string; notes?: string; autorecover: boolean; externalKey?: string }
 export type CheckRow = { id: string; projectId: string; status: CheckStatus; latencyMs: number; httpCode?: number; at: string }
 export type Incident = { id: string; projectId: string; startedAt: string; resolvedAt?: string; recoveryTried?: boolean }
-export type SecretRow = { id: string; projectId: string; name: string; service: string; encryptedValue: string; expiresAt?: string; expiryAlerted?: boolean }
+export type SecretRow = { id: string; projectId?: string; name: string; service: string; encryptedValue: string; expiresAt?: string; expiryAlerted?: boolean }
 export type EventKind = 'usage' | 'error' | 'login' | 'hub_login' | 'keycheck' | 'analysis'
 export type EventRow = { id: string; kind: EventKind; projectId?: string; secretId?: string; at: string; data: Record<string, any> }
 export type AlertLog = { id: string; projectId?: string; kind: string; at: string; detail: string }
@@ -34,6 +37,14 @@ export interface Store {
   addEvent(e: Omit<EventRow, 'id'>): Promise<void>
   /** oldest -> newest */
   listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }): Promise<EventRow[]>
+  addApp(a: { name: string; notes?: string }): Promise<App>
+  listApps(): Promise<App[]>
+  /** One link per app + kind + label: re-adding updates it instead of duplicating. */
+  upsertLink(l: Omit<AppLink, 'id'>): Promise<AppLink>
+  listLinks(): Promise<AppLink[]>
+  setProjectApp(projectId: string, appId: string | null): Promise<void>
+  linkSecret(secretId: string, appId: string): Promise<void>
+  listSecretApps(): Promise<{ secretId: string; appId: string }[]>
   /** Delete history older than the cutoffs (ISO). Analysis snapshots are kept forever. Returns rows removed. */
   prune(cut: { checks: string; events: string; logs: string }): Promise<{ checks: number; events: number; logs: number }>
   /** Everything needed to rebuild the app, secrets still encrypted. */
@@ -68,8 +79,20 @@ export class MemoryStore implements Store {
   async getSecret(id: string) { return this.secrets.find(s => s.id === id) }
   async listSecrets(pid?: string) { return this.secrets.filter(s => !pid || s.projectId === pid) }
   async updateSecret(id: string, p: Partial<SecretRow>) { Object.assign(this.secrets.find(s => s.id === id)!, p) }
-  async exportAll() { return { provider_accounts: this.accounts, projects: this.projects, checks: this.checks, incidents: this.incidents, secrets: this.secrets, events: this.events, alert_log: this.logs } }
+  async exportAll() { return { provider_accounts: this.accounts, projects: this.projects, checks: this.checks, incidents: this.incidents, secrets: this.secrets, events: this.events, alert_log: this.logs, apps: this.apps, app_links: this.links, secret_apps: this.secretApps } }
   events: EventRow[] = []
+  apps: App[] = []; links: AppLink[] = []; secretApps: { secretId: string; appId: string }[] = []
+  async addApp(a: { name: string; notes?: string }) { const r = { id: this.id(), name: a.name, notes: a.notes }; this.apps.push(r); return r }
+  async listApps() { return this.apps }
+  async upsertLink(l: Omit<AppLink, 'id'>) {
+    const e = this.links.find(x => x.appId === l.appId && x.kind === l.kind && x.label === l.label)
+    if (e) { Object.assign(e, l); return e }
+    const r = { ...l, id: this.id() }; this.links.push(r); return r
+  }
+  async listLinks() { return this.links }
+  async setProjectApp(projectId: string, appId: string | null) { const p = this.projects.find(x => x.id === projectId); if (p) p.appId = appId ?? undefined }
+  async linkSecret(secretId: string, appId: string) { if (!this.secretApps.some(x => x.secretId === secretId && x.appId === appId)) this.secretApps.push({ secretId, appId }) }
+  async listSecretApps() { return this.secretApps }
   async prune(c: { checks: string; events: string; logs: string }) {
     const n = { checks: this.checks.length, events: this.events.length, logs: this.logs.length }
     this.checks = this.checks.filter(x => x.at >= c.checks)

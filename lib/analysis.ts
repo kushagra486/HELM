@@ -21,6 +21,9 @@ export const groupErrors = (events: Ev[]) => {
 
 const sumUsage = (rows: Ev[]) => rows.reduce((a, e) => ({ calls: a.calls + 1, tokensIn: a.tokensIn + (+e.data.tokensIn || 0), tokensOut: a.tokensOut + (+e.data.tokensOut || 0), costUsd: r6(a.costUsd + (+e.data.costUsd || 0)), errors: a.errors + (e.data.ok === false ? 1 : 0) }), { calls: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, errors: 0 })
 
+/** Totals over usage events (calls, tokens, cost, failed calls). */
+export const totalUsage = (events: Ev[]) => { const t = sumUsage(events.filter(e => e.kind === 'usage')); return { ...t, tokens: t.tokensIn + t.tokensOut } }
+
 export const usageByDay = (events: Ev[]) => {
   const days = new Map<string, Ev[]>()
   for (const e of events.filter(e => e.kind === 'usage')) { const d = e.at.slice(0, 10); days.set(d, [...(days.get(d) ?? []), e]) }

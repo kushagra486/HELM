@@ -36,7 +36,7 @@ export default async function Insights() {
 
     <h2 id="errors">Errors & crash reports</h2>
     <div className="cgrid"><BarChart title="Errors per day" goodLabel="" badLabel="errors" data={countByDay(E).map(d => ({ label: d.day, value: 0, value2: d.bad + d.ok }))} /></div>
-    <table><thead><tr><th>Error</th><th>Project(s)</th><th>Count</th><th>First</th><th>Last</th></tr></thead><tbody>{errGroups.slice(0, 15).map(g => <tr key={g.fingerprint}><td>{g.message.slice(0, 110)}</td><td>{g.projectIds.map(pname).join(', ')}</td><td>{g.count}</td><td>{g.firstSeen.slice(5, 16).replace('T', ' ')}</td><td>{g.lastSeen.slice(5, 16).replace('T', ' ')}</td></tr>)}</tbody></table>
+    <table><thead><tr><th>Error</th><th>Project(s)</th><th>Count</th><th>First</th><th>Last</th></tr></thead><tbody>{errGroups.slice(0, 15).map(g => <tr key={g.fingerprint}><td>{g.message.slice(0, 110)}</td><td>{[...g.projectIds.map(pname), ...g.apps].filter((x, i, a) => x !== '—' && a.indexOf(x) === i).join(', ') || '—'}</td><td>{g.count}</td><td>{g.firstSeen.slice(5, 16).replace('T', ' ')}</td><td>{g.lastSeen.slice(5, 16).replace('T', ' ')}</td></tr>)}</tbody></table>
     {!errGroups.length && <p className="muted">No error reports received. Apps send these only if you add the snippet from their project page.</p>}
 
     <h2 id="logins">Login analysis</h2>

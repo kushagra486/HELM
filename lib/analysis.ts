@@ -9,14 +9,14 @@ export const fingerprint = (message: string): string =>
   String(message ?? '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '#').replace(/\d+/g, '#').trim().slice(0, 120)
 
 export const groupErrors = (events: Ev[]) => {
-  const m = new Map<string, { fingerprint: string; message: string; count: number; firstSeen: string; lastSeen: string; projectIds: Set<string> }>()
+  const m = new Map<string, { fingerprint: string; message: string; count: number; firstSeen: string; lastSeen: string; projectIds: Set<string>; apps: Set<string> }>()
   for (const e of events.filter(e => e.kind === 'error')) {
     const fp = fingerprint(e.data.message)
-    const g = m.get(fp) ?? { fingerprint: fp, message: String(e.data.message ?? ''), count: 0, firstSeen: e.at, lastSeen: e.at, projectIds: new Set<string>() }
-    g.count++; if (e.at < g.firstSeen) g.firstSeen = e.at; if (e.at > g.lastSeen) g.lastSeen = e.at; if (e.projectId) g.projectIds.add(e.projectId)
+    const g = m.get(fp) ?? { fingerprint: fp, message: String(e.data.message ?? ''), count: 0, firstSeen: e.at, lastSeen: e.at, projectIds: new Set<string>(), apps: new Set<string>() }
+    g.count++; if (e.at < g.firstSeen) g.firstSeen = e.at; if (e.at > g.lastSeen) g.lastSeen = e.at; if (e.projectId) g.projectIds.add(e.projectId); if (e.data.app) g.apps.add(String(e.data.app))
     m.set(fp, g)
   }
-  return [...m.values()].map(g => ({ ...g, projectIds: [...g.projectIds] })).sort((a, b) => b.count - a.count)
+  return [...m.values()].map(g => ({ ...g, projectIds: [...g.projectIds], apps: [...g.apps] })).sort((a, b) => b.count - a.count)
 }
 
 const sumUsage = (rows: Ev[]) => rows.reduce((a, e) => ({ calls: a.calls + 1, tokensIn: a.tokensIn + (+e.data.tokensIn || 0), tokensOut: a.tokensOut + (+e.data.tokensOut || 0), costUsd: r6(a.costUsd + (+e.data.costUsd || 0)), errors: a.errors + (e.data.ok === false ? 1 : 0) }), { calls: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, errors: 0 })

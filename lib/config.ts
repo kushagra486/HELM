@@ -12,6 +12,7 @@ export const configStatus = (env: Env = process.env) => {
     serviceRole: !!env.SUPABASE_SERVICE_ROLE_KEY,
     serviceKeyWellFormed: !!cleanKey(env.SUPABASE_SERVICE_ROLE_KEY),
     supabase: !!env.SUPABASE_URL,
+    reporting: (env.HELM_INGEST_KEY ?? '').length >= 16,
     storage: !!(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY),
   }
 }

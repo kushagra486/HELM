@@ -10,3 +10,10 @@ describe('cron authorization', () => {
   })
   it('rejects a short, guessable secret even if it matches', () => expect(isCronAuthorized('Bearer abc', 'abc')).toBe(false))
 })
+
+import { isSharedKeyValid } from '@/lib/cronauth'
+describe('shared reporting key', () => {
+  const key = 'a-long-shared-reporting-key-0123456789'
+  it('accepts only the exact key', () => { expect(isSharedKeyValid(key, key)).toBe(true); expect(isSharedKeyValid('nope', key)).toBe(false); expect(isSharedKeyValid(null, key)).toBe(false) })
+  it('nothing is accepted when the key is unset or weak', () => { expect(isSharedKeyValid('undefined', undefined)).toBe(false); expect(isSharedKeyValid('', '')).toBe(false); expect(isSharedKeyValid('short', 'short')).toBe(false) })
+})

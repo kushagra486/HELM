@@ -209,6 +209,16 @@ export class Hub {
     await this.d.store.addEvent({ kind, projectId, secretId, at: this.now().toISOString(), data })
   }
 
+  /** A report from an app, identified by its app name (every app shares one reporting key). Only the whitelisted fields are kept. */
+  async ingestForApp(appName: string, payload: unknown) {
+    const want = appName.trim().toLowerCase(); const app = (await this.d.store.listApps()).find(a => a.name.trim().toLowerCase() === want)
+    if (!app) throw new Error('Unknown app')
+    const { kind, data } = sanitize(payload)
+    let secretId: string | undefined
+    if (kind === 'usage' && data.keyName) { const linked = new Set((await this.d.store.listSecretApps()).filter(x => x.appId === app.id).map(x => x.secretId)); secretId = (await this.d.store.listSecrets()).find(sec => sec.name === data.keyName && linked.has(sec.id))?.id }
+    await this.d.store.addEvent({ kind, secretId, at: this.now().toISOString(), data: { ...data, app: app.name } })
+  }
+
   async checkKeys() {
     for (const s of await this.d.store.listSecrets()) {
       const r = await validateKey(s.service, decrypt(s.encryptedValue))
@@ -259,7 +269,7 @@ export class Hub {
     const appViews = apps.map(a => {
       const ps = projects.filter(p => p.appId === a.id).map(p => pv.get(p.id)!); const ids = new Set(ps.map(p => p.id))
       const keys = secrets.filter(sec => secretApps.some(x => x.secretId === sec.id && x.appId === a.id)).map(key)
-      return { id: a.id, name: a.name, notes: a.notes, status: worst(ps.map(p => p.status)), links: links.filter(l => l.appId === a.id), projects: ps, keys, usage: totalUsage((usageEvents as Ev[]).filter(e => e.projectId && ids.has(e.projectId))) }
+      return { id: a.id, name: a.name, notes: a.notes, status: worst(ps.map(p => p.status)), links: links.filter(l => l.appId === a.id), projects: ps, keys, usage: totalUsage((usageEvents as Ev[]).filter(e => (e.projectId && ids.has(e.projectId)) || e.data.app === a.name)) }
     })
     const services = new Set<string>([...secrets.map(s => s.service), ...(usageEvents as Ev[]).map(e => String(e.data.service ?? 'unknown'))])
     const llm = [...services].sort().map(service => {

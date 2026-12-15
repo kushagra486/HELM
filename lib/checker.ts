@@ -10,7 +10,7 @@ export const checkUrl = async (
   const timer = setTimeout(() => ctl.abort(), timeoutMs)
   const start = Date.now()
   try {
-    const res = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'Keepwatch-Monitor/1.0' } })
+    const res = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: { 'user-agent': 'Fleetctl-Monitor/1.0' } })
     const latencyMs = Date.now() - start
     if (res.status >= 500) return { status: 'down', latencyMs, httpCode: res.status }
     return { status: latencyMs > slowMs ? 'slow' : 'up', latencyMs, httpCode: res.status }

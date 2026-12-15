@@ -181,8 +181,8 @@ export class Hub {
     await this.d.store.addEvent({ kind, projectId, secretId, at: this.now().toISOString(), data })
   }
 
-  async recordHubLogin(i: { ok: boolean; ip?: string; ua?: string; email?: string }) {
-    await this.d.store.addEvent({ kind: 'hub_login', at: this.now().toISOString(), data: { ok: i.ok, ip: i.ip, ua: i.ua?.slice(0, 200), email: i.email } })
+  async recordHubLogin(i: { ok: boolean; ip?: string; ua?: string; email?: string; reason?: 'ok' | 'not_owner' | 'bad_credentials' | 'reauth' }) {
+    await this.d.store.addEvent({ kind: 'hub_login', at: this.now().toISOString(), data: { ok: i.ok, ip: i.ip, ua: i.ua?.slice(0, 200), email: i.email, reason: i.reason } })
   }
 
   async checkKeys() {

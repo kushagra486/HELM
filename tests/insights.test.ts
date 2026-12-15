@@ -78,6 +78,10 @@ describe('hub insights', () => {
     expect(store.events.filter(e => e.kind === 'keycheck').map(e => e.data.status)).toEqual(['active', 'invalid', 'invalid'])
     expect(alerts.filter(a => a[0] === 'key')).toHaveLength(1); vi.unstubAllGlobals()
   })
+  it('records why a hub login failed, without the password', async () => {
+    await hub.recordHubLogin({ ok: false, ip: '1.1.1.1', ua: 'x', email: 'a@x.com', reason: 'not_owner' })
+    const e = store.events.find(x => x.kind === 'hub_login')!; expect(e.data.reason).toBe('not_owner'); expect(JSON.stringify(e)).not.toMatch(/password/i)
+  })
   it('records hub logins and stores an analysis snapshot', async () => {
     await hub.recordHubLogin({ ok: false, ip: '9.9.9.9', ua: 'x' }); await hub.runAnalysis()
     expect(store.events.some(e => e.kind === 'hub_login')).toBe(true); expect(store.events.at(-1)!.kind).toBe('analysis')

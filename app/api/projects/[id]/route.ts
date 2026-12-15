@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireOwner } from '@/lib/auth'
 import { makeHub } from '@/lib/server'
 import { serviceClient } from '@/lib/store-supabase'
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await requireOwner())) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const b = await req.json(); const patch: Record<string, unknown> = {}
   if (typeof b.autorecover === 'boolean') patch.autorecover = b.autorecover
   if (typeof b.url === 'string') patch.url = b.url

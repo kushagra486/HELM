@@ -32,4 +32,5 @@ export const decrypt = (blob: string): string => {
   }
 }
 
-export const mask = (plain: string): string => (plain.length > 4 ? `••••${plain.slice(-4)}` : '••••')
+/** Shows nothing of the secret. The dashboard has no login, so not even the last characters are displayed. */
+export const mask = (_plain: string): string => '••••••••'

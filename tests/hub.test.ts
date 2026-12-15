@@ -17,7 +17,7 @@ beforeEach(() => { store = new MemoryStore(); alerts = []; check = vi.fn(async (
 describe('accounts', () => {
   it('stores encrypted token and returns only a mask', async () => {
     const a = await hub.addAccount({ provider: 'vercel', label: 'Vercel A', token: 'tok_abcdef1234' })
-    expect(JSON.stringify(a)).not.toContain('tok_abcdef1234'); expect(a.tokenMask).toBe('••••1234')
+    expect(JSON.stringify(a)).not.toContain('tok_abcdef1234'); expect(a.tokenMask).toBe('••••••••')
     expect(decrypt(store.accounts[0].encryptedToken)).toBe('tok_abcdef1234')
   })
   it('rejects a token that fails verify', async () => {
@@ -103,14 +103,9 @@ describe('secrets', () => {
   it('lists masks only', async () => {
     const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
     await hub.addSecret({ projectId: p.id, name: 'OPENAI_KEY', service: 'openai', value: 'sk-live-9999' })
-    const l = await hub.listSecrets(p.id); expect(JSON.stringify(l)).not.toContain('sk-live'); expect(l[0].mask).toBe('••••9999')
+    const l = await hub.listSecrets(p.id); expect(JSON.stringify(l)).not.toContain('sk-live'); expect(l[0].mask).toBe('••••••••'); expect(JSON.stringify(l)).not.toContain('9999')
   })
-  it('reveal needs recent re-auth', async () => {
-    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
-    const s = await hub.addSecret({ projectId: p.id, name: 'K', service: 'x', value: 'value-1234' })
-    await expect(hub.revealSecret(s.id, new Date('2026-12-14T23:00:00Z'))).rejects.toThrow(/re-auth/i)
-    expect(await hub.revealSecret(s.id, new Date('2026-12-14T23:58:00Z'))).toBe('value-1234')
-  })
+  it('has no way to read a secret back out through the hub', () => { expect((hub as any).revealSecret).toBeUndefined() })
   it('expiring within 14 days alerts once', async () => {
     const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
     await hub.addSecret({ projectId: p.id, name: 'K', service: 'x', value: 'v-1234', expiresAt: '2026-12-20T00:00:00Z' })

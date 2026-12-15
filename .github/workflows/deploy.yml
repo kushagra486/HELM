@@ -15,6 +15,12 @@ jobs:
   deploy:
     needs: ci
     runs-on: ubuntu-latest
+    # Public values baked into the browser bundle at build time. `vercel pull` does not download variables
+    # marked "Sensitive", so the build needs them here. They are public by design (the anon key is protected by RLS).
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://vcpvjnpzdtjazmjaynmd.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZjcHZqbnB6ZHRqYXptamF5bm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMjY5NjYsImV4cCI6MjExMjkwMjk2Nn0.8Lr3OPexhHqUpgmla8XtuzjVqDL7pd0_FgZB4_OXT3U
+      SUPABASE_URL: https://vcpvjnpzdtjazmjaynmd.supabase.co
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

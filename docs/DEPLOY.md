@@ -30,7 +30,7 @@ That one call also runs: every 6 h, account sync; hourly, key checks + expiry wa
 
 ## 3b. GitHub Actions secret: only one
 Repo → Settings → Secrets and variables → Actions: `VERCEL_TOKEN`.
-The Vercel team/project IDs are not secrets and live in `.github/workflows/deploy.yml`.
+The Vercel team/project IDs and the public `NEXT_PUBLIC_SUPABASE_*` values are not secrets and live in `.github/workflows/deploy.yml` (Vercel does not give variables marked "Sensitive" to `vercel pull`, so the build cannot read them from Vercel).
 Pushing to `main` runs CI and then deploys to Vercel production (Vercel's own Git auto-deploy is switched off in `vercel.json`, so there are no double deploys).
 **Database changes are not part of the deploy.** The tables in `supabase/migrations/` are idempotent SQL; apply any new migration yourself in the Supabase SQL editor (or ask Claude to apply it) before merging code that needs it. To automate this later, add a `supabase db push --remote --yes` job with the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets.
 

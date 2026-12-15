@@ -41,6 +41,18 @@ export class SupabaseStore implements Store {
     if (q.kind) b = b.eq('kind', q.kind); if (q.projectId) b = b.eq('project_id', q.projectId); if (q.secretId) b = b.eq('secret_id', q.secretId); if (q.since) b = b.gte('at', q.since)
     return must(await b).reverse().map((r: any) => ({ id: r.id, kind: r.kind, projectId: r.project_id ?? undefined, secretId: r.secret_id ?? undefined, at: r.at, data: r.data ?? {} }))
   }
+  private async dump(table: string, since?: string) {
+    const out: unknown[] = []
+    for (let from = 0; ; from += 1000) { // PostgREST returns at most 1000 rows per request
+      let q = this.db.from(table).select().order('id').range(from, from + 999); if (since) q = q.gte('at', since)
+      const rows = must(await q); out.push(...rows); if (rows.length < 1000) break
+    }
+    return out
+  }
+  async exportAll() {
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString() // history tables: last 90 days
+    return { provider_accounts: await this.dump('provider_accounts'), projects: await this.dump('projects'), secrets: await this.dump('secrets'), incidents: await this.dump('incidents'), alert_log: await this.dump('alert_log'), checks: await this.dump('checks', since), events: await this.dump('events', since) }
+  }
   async log(a: Omit<AlertLog, 'id' | 'at'>) { must(await this.db.from('alert_log').insert({ project_id: a.projectId, kind: a.kind, detail: a.detail }).select()) }
   async listLog(pid?: string): Promise<AlertLog[]> { let q = this.db.from('alert_log').select().order('at', { ascending: false }).limit(100); if (pid) q = q.eq('project_id', pid); return must(await q).map((r: any) => ({ id: r.id, projectId: r.project_id ?? undefined, kind: r.kind, detail: r.detail, at: r.at })) }
 }

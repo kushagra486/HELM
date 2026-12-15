@@ -81,4 +81,28 @@ describe('provider adapters', () => {
       gql(null, [{ message: 'Not Authorized' }]); await expect(getAdapter('railway').listResources('bad')).rejects.toThrow(/401|authorized/i)
     })
   })
+
+  describe('more hosts', () => {
+    const routed = (table: Record<string, unknown>) => vi.stubGlobal('fetch', vi.fn(async (u: string) => { const k = Object.keys(table).find(x => u.includes(x)); return k ? json(table[k]) : json({}, 404) }))
+    it('render: web services only (no URL = not monitorable)', async () => {
+      routed({ '/v1/services': [{ cursor: 'c', service: { id: 'srv-1', name: 'api', serviceDetails: { url: 'https://api.onrender.com' } } }, { cursor: 'd', service: { id: 'srv-2', name: 'cron', serviceDetails: {} } }] })
+      expect(await getAdapter('render').listResources('t')).toEqual([{ externalId: 'srv-1', name: 'api', url: 'https://api.onrender.com', kind: 'site' }])
+    })
+    it('heroku: trims trailing slash', async () => {
+      routed({ '/apps': [{ id: 'h1', name: 'my-app', web_url: 'https://my-app.herokuapp.com/' }] })
+      expect((await getAdapter('heroku').listResources('t'))[0]).toMatchObject({ externalId: 'h1', url: 'https://my-app.herokuapp.com' })
+    })
+    it('digitalocean: apps with a live_url', async () => {
+      routed({ '/v2/apps': { apps: [{ id: 'd1', spec: { name: 'site' }, live_url: 'https://site.ondigitalocean.app' }, { id: 'd2', spec: { name: 'x' } }] } })
+      expect(await getAdapter('digitalocean').listResources('t')).toEqual([{ externalId: 'd1', name: 'site', url: 'https://site.ondigitalocean.app', kind: 'site' }])
+    })
+    it('huggingface: spaces for the token owner, with hf.space URL', async () => {
+      routed({ 'whoami-v2': { name: 'kush' }, '/api/spaces': [{ id: 'kush/My_Space' }] })
+      expect(await getAdapter('huggingface').listResources('t')).toEqual([{ externalId: 'kush/My_Space', name: 'My_Space', url: 'https://kush-my-space.hf.space', kind: 'site' }])
+    })
+    it('new hosts report a rejected token as not ok', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => json({}, 401)))
+      for (const p of ['render', 'heroku', 'digitalocean', 'huggingface'] as const) expect((await getAdapter(p).verify('bad')).ok).toBe(false)
+    })
+  })
 })

@@ -5,6 +5,12 @@ const probes: Record<string, (k: string) => [string, RequestInit]> = {
   anthropic: k => ['https://api.anthropic.com/v1/models', { headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01' } }],
   gemini: k => ['https://generativelanguage.googleapis.com/v1beta/models', { headers: { 'x-goog-api-key': k } }],
   openrouter: k => ['https://openrouter.ai/api/v1/auth/key', { headers: { authorization: `Bearer ${k}` } }],
+  mistral: k => ['https://api.mistral.ai/v1/models', { headers: { authorization: `Bearer ${k}` } }],
+  together: k => ['https://api.together.xyz/v1/models', { headers: { authorization: `Bearer ${k}` } }],
+  deepseek: k => ['https://api.deepseek.com/models', { headers: { authorization: `Bearer ${k}` } }],
+  xai: k => ['https://api.x.ai/v1/models', { headers: { authorization: `Bearer ${k}` } }],
+  huggingface: k => ['https://huggingface.co/api/whoami-v2', { headers: { authorization: `Bearer ${k}` } }],
+  github: k => ['https://api.github.com/user', { headers: { authorization: `Bearer ${k}`, 'user-agent': 'Helm' } }],
   groq: k => ['https://api.groq.com/openai/v1/models', { headers: { authorization: `Bearer ${k}` } }],
 }
 export const knownServices = Object.keys(probes)

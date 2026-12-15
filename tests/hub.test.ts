@@ -11,7 +11,7 @@ const adapter = (over: Partial<ProviderAdapter> = {}): ProviderAdapter => ({
 })
 
 let store: MemoryStore, alerts: any[], hub: Hub, check: any
-const mk = (ad = adapter()) => new Hub({ store, getAdapter: () => ad, sendAlert: async (...a: any[]) => { alerts.push(a) }, check: (u: string) => check(u), now: () => new Date('2026-12-15T00:00:00Z') })
+const mk = (ad = adapter(), storage?: any) => new Hub({ store, storage, getAdapter: () => ad, sendAlert: async (...a: any[]) => { alerts.push(a) }, check: (u: string) => check(u), now: () => new Date('2026-12-15T00:00:00Z') })
 beforeEach(() => { store = new MemoryStore(); alerts = []; check = vi.fn(async () => ({ status: 'up', latencyMs: 50, httpCode: 200 })); hub = mk() })
 
 describe('accounts', () => {
@@ -116,5 +116,31 @@ describe('secrets', () => {
     await hub.addSecret({ projectId: p.id, name: 'K', service: 'x', value: 'v-1234', expiresAt: '2026-12-20T00:00:00Z' })
     await hub.checkExpiries(); await hub.checkExpiries()
     expect(alerts.filter(a => a[0] === 'expiring')).toHaveLength(1)
+  })
+})
+
+describe('backup to object storage', () => {
+  const fakeStorage = (initial: string[] = []) => {
+    const objs = new Map<string, Uint8Array>(initial.map(k => [k, new Uint8Array([1])]))
+    return { objs, put: vi.fn(async (k: string, b: Uint8Array) => { objs.set(k, b) }), list: async (prefix: string) => [...objs.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, size: 1, modified: '' })), delete: vi.fn(async (k: string) => { objs.delete(k) }), get: async (k: string) => objs.get(k)! }
+  }
+  it('skips cleanly when no storage is configured', async () => expect(await hub.runBackup()).toEqual({ skipped: true }))
+  it('uploads a gzip of all tables; secrets and tokens stay encrypted', async () => {
+    const { gunzipSync } = await import('node:zlib'); const fs = fakeStorage(); hub = mk(adapter(), fs)
+    const acc = await hub.addAccount({ provider: 'vercel', label: 'A', token: 'tok_plaintext_9999' })
+    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false, hostAccountId: acc.id })
+    await hub.addSecret({ projectId: p.id, name: 'K', service: 'openai', value: 'sk-live-plain-1234' })
+    const r = await hub.runBackup(); expect(r).toMatchObject({ ok: true, key: 'backups/2026-12-15.json.gz' })
+    const text = gunzipSync(Buffer.from(fs.objs.get('backups/2026-12-15.json.gz')!)).toString()
+    expect(text).not.toContain('tok_plaintext_9999'); expect(text).not.toContain('sk-live-plain-1234')
+    const j = JSON.parse(text); expect(j.tables.projects).toHaveLength(1); expect(j.tables.secrets[0].encryptedValue).toMatch(/^v1:/); expect(j.version).toBe(1)
+  })
+  it('keeps only the newest 14 backups', async () => {
+    const old = Array.from({ length: 20 }, (_, i) => `backups/2026-11-${String(i + 1).padStart(2, '0')}.json.gz`); const fs = fakeStorage(old); hub = mk(adapter(), fs)
+    await hub.runBackup(); const keys = [...fs.objs.keys()].filter(k => k.startsWith('backups/')); expect(keys).toHaveLength(14); expect(keys).toContain('backups/2026-12-15.json.gz'); expect(keys).not.toContain('backups/2026-11-01.json.gz')
+  })
+  it('an upload failure is logged, never thrown', async () => {
+    const fs = fakeStorage(); fs.put.mockRejectedValueOnce(new Error('403 from bucket')); hub = mk(adapter(), fs)
+    expect(await hub.runBackup()).toMatchObject({ ok: false }); expect(store.logs.some(l => l.kind === 'backup:failed')).toBe(true)
   })
 })

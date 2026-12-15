@@ -26,6 +26,18 @@ The `Monitor` GitHub Actions workflow calls `/api/cron/check` every 5 minutes (n
 `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash).
 Pushing to `main` runs CI, applies new DB migrations, then deploys to Vercel production.
 
+## 3c. Free storage for backups (optional)
+Helm backs up its data (secrets and tokens stay encrypted) once a day to any S3-compatible bucket and keeps the newest 14. Set:
+`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (optional, default `auto`).
+
+| Provider | Free allowance (check their pricing page, these change) | Endpoint example |
+|---|---|---|
+| Cloudflare R2 | 10 GB storage, free egress, 1M writes + 10M reads / month | `https://<account-id>.r2.cloudflarestorage.com` |
+| Backblaze B2 | first 10 GB free; may ask for a payment method | `https://s3.<region>.backblazeb2.com` |
+| Supabase Storage | 1 GB, shared with your Supabase project; S3 access in project settings | `https://<ref>.supabase.co/storage/v1/s3` |
+
+A backup is a gzipped JSON of all tables. Keep `HUB_MASTER_KEY` safe: without it the encrypted values in a backup cannot be read.
+
 ## 4. Watch the watcher
 The hub cannot report its own outage. Add `GET https://<hub>/api/health` to a free external pinger (UptimeRobot, Better Stack) that emails you.
 

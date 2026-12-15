@@ -47,6 +47,9 @@ describe('validateKey', () => {
     st(429); expect((await validateKey('gemini', 'k')).status).toBe('rate_limited')
     st(500); expect((await validateKey('openrouter', 'k')).status).toBe('error')
   })
+  it.each(['mistral', 'together', 'deepseek', 'xai', 'huggingface', 'github'])('%s key: 200 active, 401 invalid', async svc => {
+    st(200); expect((await validateKey(svc, 'k')).status).toBe('active'); st(401); expect((await validateKey(svc, 'k')).status).toBe('invalid')
+  })
   it('network failure = error, unknown service = unchecked', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('x') })); expect((await validateKey('groq', 'k')).status).toBe('error')
     expect((await validateKey('some-random-svc', 'k')).status).toBe('unchecked')

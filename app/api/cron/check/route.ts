@@ -7,6 +7,7 @@ export async function GET(req: Request) {
   await hub.runChecks()
   if (first5) { await hub.checkKeys(); await hub.checkExpiries() }     // hourly
   const synced = first5 && now.getUTCHours() % 6 === 0 ? await hub.syncAll() : null // every 6h: pick up new projects on linked accounts
+  const backup = first5 && now.getUTCHours() === 1 ? await hub.runBackup() : null // daily at 01:00 UTC
   const analysed = first5 && now.getUTCHours() === 0 ? await hub.runAnalysis() : null // daily
-  return NextResponse.json({ ok: true, ranKeyChecks: first5, analysed: !!analysed, synced })
+  return NextResponse.json({ ok: true, ranKeyChecks: first5, analysed: !!analysed, synced, backup })
 }

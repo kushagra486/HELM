@@ -34,6 +34,8 @@ export interface Store {
   addEvent(e: Omit<EventRow, 'id'>): Promise<void>
   /** oldest -> newest */
   listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }): Promise<EventRow[]>
+  /** Everything needed to rebuild the app, secrets still encrypted. */
+  exportAll(): Promise<Record<string, unknown[]>>
   log(a: Omit<AlertLog, 'id' | 'at'>): Promise<void>
   listLog(projectId?: string): Promise<AlertLog[]>
 }
@@ -64,6 +66,7 @@ export class MemoryStore implements Store {
   async getSecret(id: string) { return this.secrets.find(s => s.id === id) }
   async listSecrets(pid?: string) { return this.secrets.filter(s => !pid || s.projectId === pid) }
   async updateSecret(id: string, p: Partial<SecretRow>) { Object.assign(this.secrets.find(s => s.id === id)!, p) }
+  async exportAll() { return { provider_accounts: this.accounts, projects: this.projects, checks: this.checks, incidents: this.incidents, secrets: this.secrets, events: this.events, alert_log: this.logs } }
   events: EventRow[] = []
   async addEvent(e: Omit<EventRow, 'id'>) { this.events.push({ ...e, id: this.id() }) }
   async listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }) {

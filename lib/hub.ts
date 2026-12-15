@@ -2,6 +2,8 @@ import { encrypt, decrypt, mask } from './vault'
 import { evaluateIncident, type Check } from './checker'
 import { AuthError, type Provider, type ProviderAdapter } from './providers/types'
 import type { Store, Project } from './store'
+import { gzipSync } from 'node:zlib'
+import type { ObjectStorage } from './storage'
 import { validateKey } from './keys'
 import { verifyIngestToken, sanitize } from './ingest'
 import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats } from './analysis'
@@ -13,6 +15,7 @@ export type HubDeps = {
   sendAlert: (kind: AlertKind, project: Project, detail: string) => Promise<void>
   check: (url: string) => Promise<{ status: Check['status']; latencyMs: number; httpCode?: number }>
   now?: () => Date
+  storage?: ObjectStorage
 }
 
 const REAUTH_WINDOW_MS = 5 * 60_000
@@ -116,6 +119,27 @@ export class Hub {
       await this.d.store.updateSecret(s.id, { expiryAlerted: true })
     }
   }
+
+  // ---- backups (any S3-compatible bucket) ----
+  async runBackup() {
+    const st = this.d.storage; if (!st) return { skipped: true as const }
+    const now = this.now()
+    try {
+      const tables = await this.d.store.exportAll() // secrets and tokens are exported still encrypted
+      const body = gzipSync(Buffer.from(JSON.stringify({ version: 1, createdAt: now.toISOString(), tables })))
+      const key = `backups/${now.toISOString().slice(0, 10)}.json.gz`
+      await st.put(key, new Uint8Array(body), 'application/gzip')
+      const keys = (await st.list('backups/')).map(o => o.key).filter(k => k.endsWith('.json.gz')).sort()
+      for (const k of keys.slice(0, Math.max(0, keys.length - 14))) await st.delete(k) // keep the newest 14
+      await this.d.store.log({ kind: 'backup:ok', detail: `${key} (${body.length} bytes)` })
+      return { ok: true as const, key, bytes: body.length }
+    } catch (e) {
+      const error = (e as Error).message.slice(0, 200)
+      await this.d.store.log({ kind: 'backup:failed', detail: error })
+      return { ok: false as const, error }
+    }
+  }
+  async listBackups() { return this.d.storage ? (await this.d.storage.list('backups/')).sort((a, b) => b.key.localeCompare(a.key)) : [] }
 
   // ---- insights ----
   async ingest(projectId: string, token: string, payload: unknown) {

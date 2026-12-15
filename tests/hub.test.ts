@@ -144,3 +144,16 @@ describe('backup to object storage', () => {
     expect(await hub.runBackup()).toMatchObject({ ok: false }); expect(store.logs.some(l => l.kind === 'backup:failed')).toBe(true)
   })
 })
+
+describe('retention pruning', () => {
+  const day = (n: number) => new Date(new Date('2026-12-15T00:00:00Z').getTime() - n * 86_400_000).toISOString()
+  it('removes old checks/events/logs, keeps recent ones and every analysis snapshot', async () => {
+    const p = await store.addProject({ name: 'p', url: 'https://p.test', autorecover: false })
+    await store.addCheck({ projectId: p.id, status: 'up', latencyMs: 1, at: day(45) }); await store.addCheck({ projectId: p.id, status: 'up', latencyMs: 1, at: day(5) })
+    await store.addEvent({ kind: 'usage', at: day(120), data: {} }); await store.addEvent({ kind: 'usage', at: day(10), data: {} }); await store.addEvent({ kind: 'analysis', at: day(300), data: {} })
+    const r = await hub.runPrune()
+    expect(r).toEqual({ checks: 1, events: 1, logs: 0 })
+    expect(store.checks).toHaveLength(1); expect(store.events.map(e => e.kind).sort()).toEqual(['analysis', 'usage'])
+  })
+  it('is safe on an empty database', async () => expect(await hub.runPrune()).toEqual({ checks: 0, events: 0, logs: 0 }))
+})

@@ -41,6 +41,13 @@ export class SupabaseStore implements Store {
     if (q.kind) b = b.eq('kind', q.kind); if (q.projectId) b = b.eq('project_id', q.projectId); if (q.secretId) b = b.eq('secret_id', q.secretId); if (q.since) b = b.gte('at', q.since)
     return must(await b).reverse().map((r: any) => ({ id: r.id, kind: r.kind, projectId: r.project_id ?? undefined, secretId: r.secret_id ?? undefined, at: r.at, data: r.data ?? {} }))
   }
+  async prune(c: { checks: string; events: string; logs: string }) {
+    const del = async (table: string, iso: string, keepAnalysis = false) => {
+      let q = this.db.from(table).delete({ count: 'exact' }).lt('at', iso); if (keepAnalysis) q = q.neq('kind', 'analysis')
+      const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0
+    }
+    return { checks: await del('checks', c.checks), events: await del('events', c.events, true), logs: await del('alert_log', c.logs) }
+  }
   private async dump(table: string, since?: string) {
     const out: unknown[] = []
     for (let from = 0; ; from += 1000) { // PostgREST returns at most 1000 rows per request

@@ -34,6 +34,8 @@ export interface Store {
   addEvent(e: Omit<EventRow, 'id'>): Promise<void>
   /** oldest -> newest */
   listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }): Promise<EventRow[]>
+  /** Delete history older than the cutoffs (ISO). Analysis snapshots are kept forever. Returns rows removed. */
+  prune(cut: { checks: string; events: string; logs: string }): Promise<{ checks: number; events: number; logs: number }>
   /** Everything needed to rebuild the app, secrets still encrypted. */
   exportAll(): Promise<Record<string, unknown[]>>
   log(a: Omit<AlertLog, 'id' | 'at'>): Promise<void>
@@ -68,6 +70,13 @@ export class MemoryStore implements Store {
   async updateSecret(id: string, p: Partial<SecretRow>) { Object.assign(this.secrets.find(s => s.id === id)!, p) }
   async exportAll() { return { provider_accounts: this.accounts, projects: this.projects, checks: this.checks, incidents: this.incidents, secrets: this.secrets, events: this.events, alert_log: this.logs } }
   events: EventRow[] = []
+  async prune(c: { checks: string; events: string; logs: string }) {
+    const n = { checks: this.checks.length, events: this.events.length, logs: this.logs.length }
+    this.checks = this.checks.filter(x => x.at >= c.checks)
+    this.events = this.events.filter(e => e.kind === 'analysis' || e.at >= c.events)
+    this.logs = this.logs.filter(l => l.at >= c.logs)
+    return { checks: n.checks - this.checks.length, events: n.events - this.events.length, logs: n.logs - this.logs.length }
+  }
   async addEvent(e: Omit<EventRow, 'id'>) { this.events.push({ ...e, id: this.id() }) }
   async listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }) {
     const r = this.events.filter(e => (!q.kind || e.kind === q.kind) && (!q.projectId || e.projectId === q.projectId) && (!q.secretId || e.secretId === q.secretId) && (!q.since || e.at >= q.since))

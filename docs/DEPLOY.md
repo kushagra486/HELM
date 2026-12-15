@@ -1,7 +1,7 @@
 # Deploying Helm
 
 ## 1. Supabase
-1. Create a project. Migrations in `supabase/migrations/` are applied automatically by the Deploy workflow (or paste them into the SQL editor).
+1. Use a Supabase account dedicated to Helm (separate email, long unique password, authenticator login on that account too). Create a project. Migrations in `supabase/migrations/` are applied automatically by the Deploy workflow (or paste them into the SQL editor).
 2. Auth → turn **off** "Allow new users to sign up". Create your single user (Auth → Users) with email + strong password.
 3. Auth → Multi-Factor → enable TOTP.
 4. Copy: Project URL, `anon` key, `service_role` key.
@@ -19,12 +19,14 @@
 | `RESEND_API_KEY`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM` | email alerts (optional) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alerts (optional) |
 
-## 3. Schedule
-The `Monitor` GitHub Actions workflow calls `/api/cron/check` every 5 minutes (no Vercel cron, so it works on Vercel Hobby). GitHub's scheduler is best-effort and may lag a few minutes. The hourly (key checks, expiries) and daily (analysis snapshot, 00:00 UTC) jobs ride on the same call. A failed tick turns the workflow red, and GitHub emails you about failed scheduled runs.
+## 3. Schedule (Cloudflare Worker)
+A Cloudflare Worker (`worker/`) calls `/api/cron/check` every 5 minutes. It is free (5 cron triggers per account; the Worker only makes one web request, well inside the 10 ms CPU limit) and it avoids GitHub Actions minutes: a GitHub cron every 5 min would use about 8,640 runs a month and exhaust the 2,000 free minutes of a private repo. `monitor.yml` is kept as a manual fallback only.
+That one call also runs: every 6 h, account sync; hourly, key checks + expiry warnings; daily, 01:00 UTC backup, 02:00 UTC retention clean-up (checks 30 days, events and log 90 days, analysis snapshots kept), 00:00 UTC analysis snapshot.
+A failed run (wrong secret, Helm down) shows as a failed cron run in Cloudflare (Workers → helm-scheduler → Observability).
 
 ## 3b. GitHub Actions secrets (repo → Settings → Secrets and variables → Actions)
-`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash).
-Pushing to `main` runs CI, applies new DB migrations, then deploys to Vercel production.
+`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash), `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`.
+Pushing to `main` runs CI, applies new DB migrations, deploys to Vercel production, and deploys the scheduler Worker when `worker/` changes.
 
 ## 3c. Backups on Cloudflare R2
 Helm backs up its data once a day (01:00 UTC) to an R2 bucket and keeps the newest 14. Secrets and tokens stay encrypted in every backup.

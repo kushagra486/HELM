@@ -1,0 +1,9 @@
+name = "helm-scheduler"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Secrets (set by the deploy workflow, never committed): HELM_URL, CRON_SECRET

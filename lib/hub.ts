@@ -120,6 +120,12 @@ export class Hub {
     }
   }
 
+  /** Retention keeps the free 500 MB database from filling: checks 30 days, events + log 90 days; analysis snapshots are kept. */
+  async runPrune() {
+    const ago = (d: number) => new Date(this.now().getTime() - d * 86_400_000).toISOString()
+    return this.d.store.prune({ checks: ago(30), events: ago(90), logs: ago(90) })
+  }
+
   // ---- backups (any S3-compatible bucket) ----
   async runBackup() {
     const st = this.d.storage; if (!st) return { skipped: true as const }

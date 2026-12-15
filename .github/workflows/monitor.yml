@@ -1,7 +1,7 @@
 name: Monitor
-# Runs Helm's checks every 5 minutes (GitHub's scheduler is best-effort and can lag a few minutes).
+# Manual fallback only. The 5-minute schedule runs on a Cloudflare Worker (see scheduler.yml): a GitHub cron every 5 min
+# would use ~8,640 runs a month and exhaust the 2,000 free minutes of a private repo.
 on:
-  schedule: [{ cron: '*/5 * * * *' }]
   workflow_dispatch:
 jobs:
   tick:

@@ -4,29 +4,16 @@ on:
     branches: [main]
   workflow_dispatch:
 concurrency: { group: deploy, cancel-in-progress: false }
-# Identifiers (not secrets). Only three real secrets are needed:
-# VERCEL_TOKEN, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
+# Identifiers (not secrets). The only secret needed is VERCEL_TOKEN.
+# Database changes are applied separately (the tables already exist; migrations are idempotent files in supabase/migrations).
 env:
   VERCEL_ORG_ID: team_0XOsqINwAkPWSIMBV9WrSg4w
   VERCEL_PROJECT_ID: prj_xmtCNVIx8AfyOhSDCfDUQPK39slp
-  SUPABASE_PROJECT_REF: vcpvjnpzdtjazmjaynmd
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
-  migrate:
-    needs: ci
-    runs-on: ubuntu-latest
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with: { version: latest }
-      - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
-      - run: supabase db push --remote --yes
   deploy:
-    needs: migrate
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

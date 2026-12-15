@@ -12,7 +12,7 @@
 | `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` | project URL |
 | `SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role key (server only, never `NEXT_PUBLIC_`) |
-| `OWNER_EMAIL` | your login email — nobody else can pass |
+| `OWNER_EMAIL`, `OWNER_EMAIL_1`, `OWNER_EMAIL_2`, `OWNER_EMAIL_3` | the emails allowed to sign in (up to any of these; each must also exist as a login in Supabase Auth and enrol its own authenticator app). Nobody else can pass |
 | `HUB_MASTER_KEY` | a random password of 32+ characters (use your password manager's generator; or `openssl rand -base64 32`) — **back this up elsewhere**; losing it makes every saved key unreadable. Changing it breaks existing secrets and ingest tokens |
 | `CRON_SECRET` | `openssl rand -hex 24` |
 | `HUB_URL` | your hub's public URL (shown in app snippets) |

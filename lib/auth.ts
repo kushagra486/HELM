@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { isOwnerEmail } from './owners'
 
 export const authClient = async () => {
   const jar = await cookies()
@@ -8,11 +9,11 @@ export const authClient = async () => {
     cookies: { getAll: () => jar.getAll(), setAll: (l: { name: string; value: string; options?: any }[]) => { try { l.forEach(({ name, value, options }) => jar.set(name, value, options)) } catch { /* called from a server component */ } } },
   })
 }
-/** Owner = the one allowed email AND a completed MFA (aal2) session. */
+/** Owner = an allowed email (OWNER_EMAIL / OWNER_EMAIL_1..3) AND a completed MFA (aal2) session. */
 export const requireOwner = async () => {
   const sb = await authClient()
   const { data: { user } } = await sb.auth.getUser()
-  if (!user || user.email?.toLowerCase() !== process.env.OWNER_EMAIL?.toLowerCase()) return null
+  if (!user || !isOwnerEmail(user.email)) return null
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
   return aal?.currentLevel === 'aal2' ? user : null
 }

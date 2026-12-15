@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isOwnerEmail } from '@/lib/owners'
 
 const PUBLIC = ['/login', '/api/login', '/api/ingest', '/api/cron', '/api/health']
 export async function middleware(req: NextRequest) {
@@ -11,7 +12,7 @@ export async function middleware(req: NextRequest) {
   })
   const { data: { user } } = await sb.auth.getUser()
   const deny = (to: string) => (pathname.startsWith('/api/') ? NextResponse.json({ error: 'unauthorized' }, { status: 401 }) : NextResponse.redirect(new URL(to, req.url)))
-  if (!user || user.email?.toLowerCase() !== process.env.OWNER_EMAIL?.toLowerCase()) return deny('/login')
+  if (!user || !isOwnerEmail(user.email)) return deny('/login')
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
   if (aal?.currentLevel !== 'aal2' && pathname !== '/mfa') return deny('/mfa')
   return res

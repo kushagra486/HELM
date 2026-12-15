@@ -1,13 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isOwnerEmail } from '@/lib/owners'
+import { supabaseUrl, supabaseAnonKey } from '@/lib/supabaseEnv'
 
 const PUBLIC = ['/login', '/api/login', '/api/ingest', '/api/cron', '/api/health']
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
   if (PUBLIC.some(p => pathname === p || pathname.startsWith(p + '/'))) return NextResponse.next()
   let res = NextResponse.next({ request: req })
-  const sb = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
+  const sb = createServerClient(supabaseUrl()!, supabaseAnonKey()!, {
     cookies: { getAll: () => req.cookies.getAll(), setAll: (l: { name: string; value: string; options?: any }[]) => { l.forEach(({ name, value }) => req.cookies.set(name, value)); res = NextResponse.next({ request: req }); l.forEach(({ name, value, options }) => res.cookies.set(name, value, options)) } },
   })
   const { data: { user } } = await sb.auth.getUser()

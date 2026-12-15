@@ -2,10 +2,11 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { isOwnerEmail } from './owners'
+import { supabaseUrl, supabaseAnonKey } from './supabaseEnv'
 
 export const authClient = async () => {
   const jar = await cookies()
-  return createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
+  return createServerClient(supabaseUrl()!, supabaseAnonKey()!, {
     cookies: { getAll: () => jar.getAll(), setAll: (l: { name: string; value: string; options?: any }[]) => { try { l.forEach(({ name, value, options }) => jar.set(name, value, options)) } catch { /* called from a server component */ } } },
   })
 }
@@ -19,7 +20,7 @@ export const requireOwner = async () => {
 }
 /** Re-check the password without touching the session cookies (used before revealing a secret). */
 export const verifyPassword = async (email: string, password: string) => {
-  const c = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } })
+  const c = createClient(supabaseUrl()!, supabaseAnonKey()!, { auth: { persistSession: false } })
   return !(await c.auth.signInWithPassword({ email, password })).error
 }
 export const clientIp = (req: Request) => req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'

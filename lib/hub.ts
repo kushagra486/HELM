@@ -8,14 +8,20 @@ import { validateKey } from './keys'
 import { verifyIngestToken, sanitize } from './ingest'
 import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats } from './analysis'
 
-export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key'
+export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key' | 'storage'
+export type AlertTarget = Pick<Project, 'name' | 'url'>
+export type StorageBudget = { warnBytes: number; maxBytes: number }
+/** Cloudflare R2 free tier is 10 GB-month: warn at 7 GB, never go past 9 GB. */
+export const DEFAULT_BUDGET: StorageBudget = { warnBytes: 7e9, maxBytes: 9e9 }
+const MIN_BACKUPS = 3
 export type HubDeps = {
   store: Store
   getAdapter: (p: Provider) => ProviderAdapter
-  sendAlert: (kind: AlertKind, project: Project, detail: string) => Promise<void>
+  sendAlert: (kind: AlertKind, project: AlertTarget, detail: string) => Promise<void>
   check: (url: string) => Promise<{ status: Check['status']; latencyMs: number; httpCode?: number }>
   now?: () => Date
   storage?: ObjectStorage
+  storageBudget?: StorageBudget
 }
 
 const REAUTH_WINDOW_MS = 5 * 60_000
@@ -129,15 +135,26 @@ export class Hub {
   // ---- backups (any S3-compatible bucket) ----
   async runBackup() {
     const st = this.d.storage; if (!st) return { skipped: true as const }
-    const now = this.now()
+    const now = this.now(); const budget = this.d.storageBudget ?? DEFAULT_BUDGET
+    const target: AlertTarget = { name: 'Helm backups', url: '' }
     try {
       const tables = await this.d.store.exportAll() // secrets and tokens are exported still encrypted
-      const body = gzipSync(Buffer.from(JSON.stringify({ version: 1, createdAt: now.toISOString(), tables })))
+      const body = new Uint8Array(gzipSync(Buffer.from(JSON.stringify({ version: 1, createdAt: now.toISOString(), tables }))))
       const key = `backups/${now.toISOString().slice(0, 10)}.json.gz`
-      await st.put(key, new Uint8Array(body), 'application/gzip')
-      const keys = (await st.list('backups/')).map(o => o.key).filter(k => k.endsWith('.json.gz')).sort()
-      for (const k of keys.slice(0, Math.max(0, keys.length - 14))) await st.delete(k) // keep the newest 14
+      let existing = (await st.list('backups/')).filter(o => o.key.endsWith('.json.gz') && o.key !== key).sort((a, b) => a.key.localeCompare(b.key)) // today's key is overwritten, so it is not counted
+      const used = () => existing.reduce((a, o) => a + o.size, 0)
+      // Never exceed the free tier: drop the oldest backups (keeping a few) to make room, otherwise refuse to upload.
+      while (used() + body.length > budget.maxBytes && existing.length > MIN_BACKUPS) { await st.delete(existing[0].key); existing = existing.slice(1) }
+      if (used() + body.length > budget.maxBytes) {
+        const msg = `Backup skipped: ${((used() + body.length) / 1e9).toFixed(2)} GB would pass the ${(budget.maxBytes / 1e9).toFixed(0)} GB storage cap. Free space or raise the cap.`
+        await this.d.store.log({ kind: 'backup:failed', detail: msg }); await this.d.sendAlert('storage', target, msg)
+        return { ok: false as const, error: msg }
+      }
+      await st.put(key, body, 'application/gzip')
+      existing = [...existing, { key, size: body.length, modified: now.toISOString() }]
+      for (const o of existing.slice(0, Math.max(0, existing.length - 14))) await st.delete(o.key) // keep the newest 14
       await this.d.store.log({ kind: 'backup:ok', detail: `${key} (${body.length} bytes)` })
+      if (used() >= budget.warnBytes) await this.warnStorage(target, used(), budget)
       return { ok: true as const, key, bytes: body.length }
     } catch (e) {
       const error = (e as Error).message.slice(0, 200)
@@ -145,6 +162,14 @@ export class Hub {
       return { ok: false as const, error }
     }
   }
+  /** At most one storage warning per week. */
+  private async warnStorage(target: AlertTarget, used: number, b: StorageBudget) {
+    const since = new Date(this.now().getTime() - 7 * 86_400_000).toISOString()
+    if ((await this.d.store.listLog()).some(l => l.kind === 'storage:warn' && l.at >= since)) return
+    const detail = `Backup storage is at ${(used / 1e9).toFixed(2)} GB, past the ${(b.warnBytes / 1e9).toFixed(0)} GB warning level (hard cap ${(b.maxBytes / 1e9).toFixed(0)} GB; R2 free tier is 10 GB).`
+    await this.d.store.log({ kind: 'storage:warn', detail }); await this.d.sendAlert('storage', target, detail)
+  }
+  async storageUsage() { const b = this.d.storageBudget ?? DEFAULT_BUDGET; const l = this.d.storage ? await this.d.storage.list('backups/') : []; return { usedBytes: l.reduce((a, o) => a + o.size, 0), ...b } }
   async listBackups() { return this.d.storage ? (await this.d.storage.list('backups/')).sort((a, b) => b.key.localeCompare(a.key)) : [] }
 
   // ---- insights ----

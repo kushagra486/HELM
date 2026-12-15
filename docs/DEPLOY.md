@@ -44,6 +44,8 @@ Helm backs up its data once a day (01:00 UTC) to an R2 bucket and keeps the newe
    | `S3_REGION` | `auto` |
 5. Redeploy, open **Accounts → Storage & backups**, click **Back up now**, and confirm a `backups/<date>.json.gz` file appears.
 
+**Free-tier guard.** R2's free allowance is 10 GB-month of storage, 1M writes and 10M reads a month. Helm's own usage is a handful of operations a day, so storage is the only thing that can grow. Helm warns by email/Telegram (once a week) when backups pass 7 GB, never lets the bucket pass 9 GB (it deletes the oldest backups first, keeping at least 3, and if that is not enough it skips the upload and alerts), and shows usage on Accounts → Storage & backups. Change the levels with `S3_BUDGET_WARN_BYTES` and `S3_BUDGET_MAX_BYTES`. Do not store other things in this bucket: Helm can only count its own `backups/` files.
+
 Enter the keys only in Vercel's settings, never in chat or the repo. Keep `HUB_MASTER_KEY` safe: without it the encrypted values inside a backup cannot be read.
 Other S3-compatible providers (Backblaze B2, Supabase Storage) work with the same five variables.
 

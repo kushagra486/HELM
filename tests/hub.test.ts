@@ -11,7 +11,7 @@ const adapter = (over: Partial<ProviderAdapter> = {}): ProviderAdapter => ({
 })
 
 let store: MemoryStore, alerts: any[], hub: Hub, check: any
-const mk = (ad = adapter(), storage?: any) => new Hub({ store, storage, getAdapter: () => ad, sendAlert: async (...a: any[]) => { alerts.push(a) }, check: (u: string) => check(u), now: () => new Date('2026-12-15T00:00:00Z') })
+const mk = (ad = adapter(), storage?: any, storageBudget?: any) => new Hub({ store, storage, storageBudget, getAdapter: () => ad, sendAlert: async (...a: any[]) => { alerts.push(a) }, check: (u: string) => check(u), now: () => new Date('2026-12-15T00:00:00Z') })
 beforeEach(() => { store = new MemoryStore(); alerts = []; check = vi.fn(async () => ({ status: 'up', latencyMs: 50, httpCode: 200 })); hub = mk() })
 
 describe('accounts', () => {
@@ -120,9 +120,9 @@ describe('secrets', () => {
 })
 
 describe('backup to object storage', () => {
-  const fakeStorage = (initial: string[] = []) => {
-    const objs = new Map<string, Uint8Array>(initial.map(k => [k, new Uint8Array([1])]))
-    return { objs, put: vi.fn(async (k: string, b: Uint8Array) => { objs.set(k, b) }), list: async (prefix: string) => [...objs.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, size: 1, modified: '' })), delete: vi.fn(async (k: string) => { objs.delete(k) }), get: async (k: string) => objs.get(k)! }
+  const fakeStorage = (initial: string[] = [], size = 1) => {
+    const objs = new Map<string, Uint8Array>(initial.map(k => [k, new Uint8Array(size)]))
+    return { objs, put: vi.fn(async (k: string, b: Uint8Array) => { objs.set(k, b) }), list: async (prefix: string) => [...objs.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, size: objs.get(key)!.length, modified: '' })), delete: vi.fn(async (k: string) => { objs.delete(k) }), get: async (k: string) => objs.get(k)! }
   }
   it('skips cleanly when no storage is configured', async () => expect(await hub.runBackup()).toEqual({ skipped: true }))
   it('uploads a gzip of all tables; secrets and tokens stay encrypted', async () => {
@@ -156,4 +156,32 @@ describe('retention pruning', () => {
     expect(store.checks).toHaveLength(1); expect(store.events.map(e => e.kind).sort()).toEqual(['analysis', 'usage'])
   })
   it('is safe on an empty database', async () => expect(await hub.runPrune()).toEqual({ checks: 0, events: 0, logs: 0 }))
+})
+
+describe('storage budget (R2 free tier guard)', () => {
+  const sized = (n: number, size: number) => Array.from({ length: n }, (_, i) => `backups/2026-11-${String(i + 1).padStart(2, '0')}.json.gz`).map(k => [k, size] as const)
+  const fakeSt = (entries: (readonly [string, number])[]) => {
+    const objs = new Map<string, Uint8Array>(entries.map(([k, n]) => [k, new Uint8Array(n)]))
+    return { objs, put: vi.fn(async (k: string, b: Uint8Array) => { objs.set(k, b) }), list: async (p: string) => [...objs.keys()].filter(k => k.startsWith(p)).map(key => ({ key, size: objs.get(key)!.length, modified: '' })), delete: vi.fn(async (k: string) => { objs.delete(k) }), get: async (k: string) => objs.get(k)! }
+  }
+  const budget = { warnBytes: 5_000, maxBytes: 10_000 }
+  it('alerts once when usage crosses the warning level, not again the same week', async () => {
+    const st = fakeSt(sized(3, 3_000)); hub = mk(adapter(), st, budget)   // 9,000 existing >= warn 5,000
+    await hub.runBackup(); await hub.runBackup()
+    expect(alerts.filter(a => a[0] === 'storage')).toHaveLength(1); expect(store.logs.some(l => l.kind === 'storage:warn')).toBe(true)
+  })
+  it('stays quiet while well under the warning level', async () => {
+    hub = mk(adapter(), fakeSt(sized(1, 100)), budget); await hub.runBackup(); expect(alerts.filter(a => a[0] === 'storage')).toHaveLength(0)
+  })
+  it('drops the oldest backups to stay under the hard cap, keeping at least 3', async () => {
+    const st = fakeSt(sized(5, 3_000)); hub = mk(adapter(), st, budget)   // 15,000 > 10,000
+    const r = await hub.runBackup(); expect(r).toMatchObject({ ok: true })
+    const keys = [...st.objs.keys()]; expect(keys).not.toContain('backups/2026-11-01.json.gz'); expect(keys.length).toBeGreaterThanOrEqual(3)
+    expect([...st.objs.values()].reduce((a, b) => a + b.length, 0)).toBeLessThanOrEqual(10_000)
+  })
+  it('refuses to upload (and alerts) if it can never fit', async () => {
+    const st = fakeSt(sized(3, 6_000)); hub = mk(adapter(), st, budget)   // 3 x 6,000 and min-keep 3
+    const r = await hub.runBackup(); expect(r).toMatchObject({ ok: false }); expect(st.put).not.toHaveBeenCalled()
+    expect(alerts.some(a => a[0] === 'storage')).toBe(true); expect(store.logs.some(l => l.kind === 'backup:failed')).toBe(true)
+  })
 })

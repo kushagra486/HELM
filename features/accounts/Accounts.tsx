@@ -4,6 +4,7 @@ import { makeHub } from '@/lib/server'
 export default async function Accounts() {
   const { store, hub } = makeHub(); const [accs, projects, log] = await Promise.all([store.listAccounts(), store.listProjects(), store.listLog()])
   const backups = await hub.listBackups().catch(() => null)
+  const usage = backups === null ? null : await hub.storageUsage().catch(() => null)
   const syncLog = log.filter(l => l.kind.startsWith('sync:')).slice(0, 8)
   return (<><h1>Connected accounts</h1>
     <p className="muted">Link each account once with one token. Every project on it is imported automatically, and new projects are picked up every 6 hours. Add as many accounts per provider as you need. Use read-only tokens unless you want auto-redeploy.</p>
@@ -21,6 +22,7 @@ export default async function Accounts() {
     <h2>Storage & backups</h2>
     {backups === null ? <p className="muted">No storage connected. Set the <code>S3_*</code> variables to back up daily to any S3-compatible bucket (Cloudflare R2, Backblaze B2, Supabase Storage); see docs/DEPLOY.md.</p> : <>
       <p><BackupNowButton /> <span className="muted">Automatic daily at 01:00 UTC, newest 14 kept. Secrets stay encrypted in every backup.</span></p>
+      {usage && <p className="muted">Storage used: {(usage.usedBytes / 1e6).toFixed(1)} MB of the 10 GB free tier ({((usage.usedBytes / 1e10) * 100).toFixed(2)}%). Alert at {(usage.warnBytes / 1e9).toFixed(0)} GB; uploads stop at {(usage.maxBytes / 1e9).toFixed(0)} GB.</p>}
       <table><tbody>{backups.slice(0, 14).map(b => <tr key={b.key}><td>{b.key}</td><td>{(b.size / 1024).toFixed(1)} KB</td><td className="muted">{b.modified.slice(0, 16).replace('T', ' ')}</td></tr>)}</tbody></table>
       {!backups.length && <p className="muted">Connected, no backups yet.</p>}</>}
   </>)

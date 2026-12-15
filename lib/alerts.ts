@@ -1,10 +1,9 @@
-import type { AlertKind } from './hub'
-import type { Project } from './store'
+import type { AlertKind, AlertTarget } from './hub'
 
-const subject = (k: AlertKind, p: Project) => ({ down: `🔴 ${p.name} is DOWN`, recovered: `🟢 ${p.name} recovered`, expiring: `🟡 Expiry warning: ${p.name}`, key: `🔑 API key rejected: ${p.name}` })[k]
+const subject = (k: AlertKind, p: AlertTarget) => ({ down: `🔴 ${p.name} is DOWN`, recovered: `🟢 ${p.name} recovered`, expiring: `🟡 Expiry warning: ${p.name}`, key: `🔑 API key rejected: ${p.name}`, storage: `📦 Storage warning: ${p.name}` })[k]
 
-export const sendAlert = async (kind: AlertKind, project: Project, detail: string): Promise<void> => {
-  const text = `${subject(kind, project)}\n${detail}\n${project.url}`
+export const sendAlert = async (kind: AlertKind, project: AlertTarget, detail: string): Promise<void> => {
+  const text = `${subject(kind, project)}\n${detail}${project.url ? `\n${project.url}` : ''}`
   const jobs: Promise<unknown>[] = []
   if (process.env.RESEND_API_KEY && process.env.ALERT_EMAIL_TO)
     jobs.push(fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ from: process.env.ALERT_EMAIL_FROM ?? 'Helm <onboarding@resend.dev>', to: process.env.ALERT_EMAIL_TO, subject: subject(kind, project), text }) }))

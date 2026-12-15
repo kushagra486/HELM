@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { makeHub } from '@/lib/server'
+import { isCronAuthorized } from '@/lib/cronauth'
 export const maxDuration = 60
 export async function GET(req: Request) {
-  if (req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  if (!isCronAuthorized(req.headers.get('authorization'), process.env.CRON_SECRET)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const { hub } = makeHub(); const now = new Date(); const first5 = now.getUTCMinutes() < 5
   await hub.runChecks()
   if (first5) { await hub.checkKeys(); await hub.checkExpiries() }     // hourly

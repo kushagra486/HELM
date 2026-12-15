@@ -1,7 +1,7 @@
 # Deploying Helm
 
 ## 1. Supabase
-1. Create a project. Run `supabase/migrations/0001_init.sql` then `0002_events.sql` (SQL editor).
+1. Create a project. Migrations in `supabase/migrations/` are applied automatically by the Deploy workflow (or paste them into the SQL editor).
 2. Auth → turn **off** "Allow new users to sign up". Create your single user (Auth → Users) with email + strong password.
 3. Auth → Multi-Factor → enable TOTP.
 4. Copy: Project URL, `anon` key, `service_role` key.
@@ -20,9 +20,11 @@
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alerts (optional) |
 
 ## 3. Schedule
-`vercel.json` runs `/api/cron/check` every 5 minutes. **Vercel Hobby only allows daily crons**, so on Hobby either upgrade to Pro, or point a free external scheduler (e.g. cron-job.org) at
-`GET https://<hub>/api/cron/check` with header `Authorization: Bearer <CRON_SECRET>` every 5 min.
-Hourly (key checks, expiry warnings) and daily (analysis snapshot at 00:00 UTC) jobs ride on the same call.
+The `Monitor` GitHub Actions workflow calls `/api/cron/check` every 5 minutes (no Vercel cron, so it works on Vercel Hobby). GitHub's scheduler is best-effort and may lag a few minutes. The hourly (key checks, expiries) and daily (analysis snapshot, 00:00 UTC) jobs ride on the same call. A failed tick turns the workflow red, and GitHub emails you about failed scheduled runs.
+
+## 3b. GitHub Actions secrets (repo → Settings → Secrets and variables → Actions)
+`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CRON_SECRET` (same value as in Vercel), `HELM_URL` (e.g. `https://helm.example.com`, no trailing slash).
+Pushing to `main` runs CI, applies new DB migrations, then deploys to Vercel production.
 
 ## 4. Watch the watcher
 The hub cannot report its own outage. Add `GET https://<hub>/api/health` to a free external pinger (UptimeRobot, Better Stack) that emails you.

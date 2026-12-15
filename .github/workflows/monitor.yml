@@ -1,0 +1,16 @@
+name: Monitor
+# Runs Helm's checks every 5 minutes (GitHub's scheduler is best-effort and can lag a few minutes).
+on:
+  schedule: [{ cron: '*/5 * * * *' }]
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run checks
+        run: |
+          code=$(curl -s -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.HELM_URL }}/api/cron/check")
+          cat out.json; echo
+          test "$code" = "200"
+      - name: Hub health (self-watch)
+        run: curl -fsS --max-time 20 "${{ secrets.HELM_URL }}/api/health"

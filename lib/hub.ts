@@ -46,6 +46,18 @@ export class Hub {
     return { added, total: resources.length }
   }
 
+  /** Re-import every linked account so new projects appear on their own. Sequential to respect provider rate limits; one broken account never stops the rest. */
+  async syncAll() {
+    const accounts = await this.d.store.listAccounts(); let added = 0, failed = 0
+    for (const a of accounts) {
+      try {
+        const r = await this.importFromAccount(a.id); added += r.added
+        if (r.added) await this.d.store.log({ kind: 'sync:added', detail: `${a.label}: ${r.added} new project${r.added > 1 ? 's' : ''}` })
+      } catch (e) { failed++; await this.d.store.log({ kind: 'sync:failed', detail: `${a.label}: ${(e as Error).message}`.slice(0, 200) }) }
+    }
+    return { accounts: accounts.length, added, failed }
+  }
+
   // ---- monitoring ----
   async runChecks() {
     const projects = (await this.d.store.listProjects()).filter(p => p.url)

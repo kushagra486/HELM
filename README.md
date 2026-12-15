@@ -7,7 +7,7 @@ Private dashboard that registers all your projects across many provider accounts
 |---|---|---|
 | Dashboard screen | `features/dashboard/` | project cards, status strips, add project |
 | Project screen | `features/projects/` | uptime graphs, incidents, key vault, auto-redeploy toggle, ingest snippet |
-| Accounts screen | `features/accounts/` | many accounts per provider, project import |
+| Accounts screen | `features/accounts/` | many accounts per provider (Vercel, Netlify, Railway, Cloudflare incl. Pages + Workers, Supabase, GitHub); auto-import on link and a 6-hourly auto-sync |
 | Insights screen | `features/insights/` | key status, LLM usage, errors, login analysis, analysis history |
 | Auth | `features/auth/`, `middleware.ts`, `lib/auth.ts` | sign-in + two-step verification |
 | Routes (thin) | `app/` | each `page.tsx` just points at its feature; `app/api/*` are the HTTP endpoints |

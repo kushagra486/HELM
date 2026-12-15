@@ -42,6 +42,6 @@ export class SupabaseStore implements Store {
     return must(await b).reverse().map((r: any) => ({ id: r.id, kind: r.kind, projectId: r.project_id ?? undefined, secretId: r.secret_id ?? undefined, at: r.at, data: r.data ?? {} }))
   }
   async log(a: Omit<AlertLog, 'id' | 'at'>) { must(await this.db.from('alert_log').insert({ project_id: a.projectId, kind: a.kind, detail: a.detail }).select()) }
-  async listLog(pid?: string): Promise<AlertLog[]> { let q = this.db.from('alert_log').select().order('at', { ascending: false }).limit(100); if (pid) q = q.eq('project_id', pid); return must(await q).map((r: any) => ({ id: r.id, projectId: r.project_id, kind: r.kind, detail: r.detail, at: r.at })) }
+  async listLog(pid?: string): Promise<AlertLog[]> { let q = this.db.from('alert_log').select().order('at', { ascending: false }).limit(100); if (pid) q = q.eq('project_id', pid); return must(await q).map((r: any) => ({ id: r.id, projectId: r.project_id ?? undefined, kind: r.kind, detail: r.detail, at: r.at })) }
 }
 export const serviceClient = () => createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })

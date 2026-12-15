@@ -8,7 +8,7 @@ export type Incident = { id: string; projectId: string; startedAt: string; resol
 export type SecretRow = { id: string; projectId: string; name: string; service: string; encryptedValue: string; expiresAt?: string; expiryAlerted?: boolean }
 export type EventKind = 'usage' | 'error' | 'login' | 'hub_login' | 'keycheck' | 'analysis'
 export type EventRow = { id: string; kind: EventKind; projectId?: string; secretId?: string; at: string; data: Record<string, any> }
-export type AlertLog = { id: string; projectId: string; kind: string; at: string; detail: string }
+export type AlertLog = { id: string; projectId?: string; kind: string; at: string; detail: string }
 
 export interface Store {
   addAccount(a: Omit<ProviderAccount, 'id'>): Promise<ProviderAccount>

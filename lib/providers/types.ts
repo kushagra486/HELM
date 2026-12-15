@@ -1,4 +1,4 @@
-export type Provider = 'github' | 'cloudflare' | 'supabase' | 'vercel' | 'netlify' | 'apikey'
+export type Provider = 'github' | 'railway' | 'cloudflare' | 'supabase' | 'vercel' | 'netlify' | 'apikey'
 export type RemoteResource = { externalId: string; name: string; url?: string; kind: 'site' | 'repo' | 'db' | 'worker' }
 export interface ProviderAdapter {
   verify(token: string): Promise<{ ok: boolean; identity?: string }>

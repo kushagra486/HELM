@@ -42,6 +42,33 @@ describe('accounts', () => {
   })
 })
 
+describe('auto-sync', () => {
+  const byToken = (): ProviderAdapter => {
+    let n2 = 2
+    return adapter({ listResources: async (t: string) => {
+      if (t === 'badtoken1') throw new AuthError('401')
+      return Array.from({ length: n2 }, (_, i) => ({ externalId: `r${i}`, name: `app${i}`, url: `https://app${i}.test`, kind: 'site' as const }))
+        .concat(t === 'grow222' ? [{ externalId: 'new', name: 'fresh', url: 'https://fresh.test', kind: 'site' as const }] : [])
+    } })
+  }
+  it('imports from every account, keeps going past a broken one, and logs what it found', async () => {
+    hub = mk(byToken())
+    const bad = await hub.addAccount({ provider: 'vercel', label: 'dead trial', token: 'badtoken1' }).catch(() => null)
+    expect(bad).toBeTruthy()
+    await hub.addAccount({ provider: 'netlify', label: 'good', token: 'goodtoken2' })
+    const r = await hub.syncAll()
+    expect(r).toMatchObject({ accounts: 2, added: 2, failed: 1 })
+    expect(store.accounts.find(a => a.label === 'dead trial')!.status).toBe('needs_attention')
+    expect(store.logs.some(l => l.kind === 'sync:added')).toBe(true); expect(store.logs.some(l => l.kind === 'sync:failed')).toBe(true)
+  })
+  it('second sync adds only new projects (no duplicates)', async () => {
+    hub = mk(byToken()); await hub.addAccount({ provider: 'vercel', label: 'g', token: 'grow222' })
+    // first sync adds 3 (2 + fresh); a repeat adds none
+    expect((await hub.syncAll()).added).toBe(3); expect((await hub.syncAll()).added).toBe(0); expect(store.projects).toHaveLength(3)
+  })
+  it('no accounts is a no-op', async () => expect(await hub.syncAll()).toEqual({ accounts: 0, added: 0, failed: 0 }))
+})
+
 describe('cron', () => {
   const seed = () => store.addProject({ name: 'shop', url: 'https://shop.test', autorecover: false })
   it('opens exactly one incident and alert after 3 downs, even when run concurrently', async () => {

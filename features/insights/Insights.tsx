@@ -5,6 +5,7 @@ const money = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`
 
 export default async function Insights() {
   const { store } = makeHub(); const now = new Date(); const since = new Date(now.getTime() - 30 * 86_400_000).toISOString()
+  const deployEvents = ([...(await store.listEvents({ kind: 'deploy', since })), ...(await store.listEvents({ kind: 'ci', since })), ...(await store.listEvents({ kind: 'status', since }))] as Ev[] & { id: string }[]).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25) as (Ev & { id: string })[]
   const [usage, errors, logins, keychecks, secrets, projects, snaps] = await Promise.all([
     store.listEvents({ kind: 'usage', since }), store.listEvents({ kind: 'error', since }), store.listEvents({ since }), store.listEvents({ kind: 'keycheck', since }),
     store.listSecrets(), store.listProjects(), store.listEvents({ kind: 'analysis', limit: 60 })])
@@ -13,7 +14,10 @@ export default async function Insights() {
   const tot = byDay.reduce((a, d) => ({ calls: a.calls + d.calls, tokens: a.tokens + d.tokensIn + d.tokensOut, cost: a.cost + d.costUsd, errors: a.errors + d.errors }), { calls: 0, tokens: 0, cost: 0, errors: 0 })
   return (<>
     <h1>Insights <span className="muted">last 30 days</span></h1>
-    <nav style={{ position: 'static', padding: 0, border: 0 }}><a href="#keys">Keys</a><a href="#llm">LLM usage</a><a href="#errors">Errors</a><a href="#logins">Logins</a><a href="#history">Analysis history</a></nav>
+    <nav style={{ position: 'static', padding: 0, border: 0 }}><a href="#deploys">Deploys</a><a href="#keys">Keys</a><a href="#llm">LLM usage</a><a href="#errors">Errors</a><a href="#logins">Logins</a><a href="#history">Analysis history</a></nav>
+
+    <h2 id="deploys">Deploys, CI & project status</h2>
+    {deployEvents.length > 0 ? <table><thead><tr><th>When (UTC)</th><th>Type</th><th>Project</th><th>Result</th><th>Detail</th></tr></thead><tbody>{deployEvents.map(e => <tr key={e.id}><td>{e.at.slice(5, 16).replace('T', ' ')}</td><td>{e.kind === 'ci' ? 'Workflow' : e.kind === 'status' ? 'Status' : 'Deploy'}</td><td>{e.data.project}</td><td>{e.data.ok ? <span>✓ {e.data.state}</span> : <span className="err">✗ {e.data.state}</span>}</td><td className="muted">{String(e.data.detail ?? '').slice(0, 90)}</td></tr>)}</tbody></table> : <p className="muted">Nothing yet. Helm checks Vercel, GitHub and Supabase every 15 minutes using the accounts you linked.</p>}
 
     <h2 id="keys">API & LLM keys — active status</h2>
     <table><thead><tr><th>Key</th><th>Project</th><th>Service</th><th>Status</th><th>Last 30 checks</th><th>Calls</th><th>Tokens</th><th>Cost</th><th>Err %</th></tr></thead><tbody>

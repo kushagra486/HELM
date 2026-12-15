@@ -1,6 +1,6 @@
 import { encrypt, decrypt, mask } from './vault'
 import { evaluateIncident, type Check } from './checker'
-import { AuthError, type Provider, type ProviderAdapter } from './providers/types'
+import { AuthError, type Provider, type ProviderAdapter, type WatchEvent } from './providers/types'
 import type { Store, Project } from './store'
 import { gzipSync } from 'node:zlib'
 import type { ObjectStorage } from './storage'
@@ -9,7 +9,7 @@ import { verifyIngestToken, sanitize } from './ingest'
 import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats, totalUsage, type Ev } from './analysis'
 import type { AppLink, AppLinkKind } from './store'
 
-export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key' | 'storage'
+export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key' | 'storage' | 'deploy'
 export type AlertTarget = Pick<Project, 'name' | 'url'>
 export type StorageBudget = { warnBytes: number; maxBytes: number }
 /** Cloudflare R2 free tier is 10 GB-month: warn at 7 GB, never go past 9 GB. */
@@ -19,7 +19,7 @@ export type HubDeps = {
   store: Store
   getAdapter: (p: Provider) => ProviderAdapter
   sendAlert: (kind: AlertKind, project: AlertTarget, detail: string) => Promise<void>
-  check: (url: string) => Promise<{ status: Check['status']; latencyMs: number; httpCode?: number }>
+  check: (url: string, opts?: { deep?: boolean; headers?: Record<string, string> }) => Promise<{ status: Check['status']; latencyMs: number; httpCode?: number; detail?: string }>
   now?: () => Date
   storage?: ObjectStorage
   storageBudget?: StorageBudget
@@ -70,24 +70,52 @@ export class Hub {
     return { accounts: accounts.length, added, failed }
   }
 
+  /** Deep-check settings for a project. '' clears a value; leaving bypassSecret undefined keeps the stored one. */
+  async setHealth(projectId: string, h: { healthUrl?: string; bypassSecret?: string }) {
+    await this.d.store.setProjectHealth(projectId, { ...(h.healthUrl !== undefined ? { healthUrl: h.healthUrl.trim() || null } : {}), ...(h.bypassSecret !== undefined ? { bypassEncrypted: h.bypassSecret ? encrypt(h.bypassSecret) : null } : {}) })
+  }
+
+  /** Polls each linked account for deployments, workflow runs and project status (webhooks are not on free plans). Records each event once; alerts on new failures from the last 24 hours. */
+  async runWatchers() {
+    const now = this.now().getTime(); const since = new Date(now - 14 * 86_400_000).toISOString(); const st = this.d.store
+    for (const a of await st.listAccounts()) {
+      const ad = this.d.getAdapter(a.provider); if (!ad.watch) continue
+      let events: WatchEvent[]
+      try { events = await ad.watch(decrypt(a.encryptedToken)) }
+      catch (e) { if (e instanceof AuthError || (e as Error).name === 'AuthError') await st.updateAccount(a.id, { status: 'needs_attention' }); continue }
+      const known = new Set<string>(); for (const k of ['deploy', 'ci', 'status'] as const) for (const e of await st.listEvents({ kind: k, since })) known.add(`${k}:${e.data.key}`)
+      const projects = (await st.listProjects()).filter(p => p.hostAccountId === a.id || p.repoAccountId === a.id)
+      for (const ev of events) {
+        const id = `${ev.kind}:${ev.key}`; if (known.has(id)) continue; known.add(id)
+        const proj = projects.find(p => p.name === ev.project)
+        await st.addEvent({ kind: ev.kind, projectId: proj?.id, at: ev.at, data: { key: ev.key, project: ev.project, state: ev.state, ok: ev.ok, detail: ev.detail, url: ev.url, account: a.label, provider: a.provider } })
+        const quiet = ev.kind === 'status' && ['INACTIVE', 'COMING_UP', 'RESTORING', 'PAUSING', 'GOING_DOWN'].includes(ev.state) // paused or changing on purpose
+        if (!ev.ok && !quiet && now - new Date(ev.at).getTime() < 86_400_000) await this.d.sendAlert('deploy', proj ?? { name: ev.project, url: '' }, `${ev.kind === 'ci' ? 'Workflow failed' : ev.kind === 'status' ? `Project ${ev.state.toLowerCase().replace(/_/g, ' ')}` : 'Deployment failed'}: ${ev.detail}`)
+      }
+    }
+  }
+
   // ---- monitoring ----
   async runChecks() {
     // A repo's homepage often equals its deployment's address: check each distinct URL once, on the deployment (host) if there is one.
     const best = new Map<string, Project>(); const key = (u: string) => u.trim().toLowerCase().replace(/\/+$/, '')
-    for (const p of (await this.d.store.listProjects()).filter(p => p.url)) { const k = key(p.url), cur = best.get(k); if (!cur || (!cur.hostAccountId && p.hostAccountId)) best.set(k, p) }
+    for (const p of (await this.d.store.listProjects()).filter(p => p.url)) { const k = key(p.healthUrl || p.url), cur = best.get(k); if (!cur || (!cur.hostAccountId && p.hostAccountId)) best.set(k, p) }
     await Promise.all([...best.values()].map(p => this.checkOne(p)))
   }
 
   private async checkOne(p: Project) {
-    const r = await this.d.check(p.url)
-    await this.d.store.addCheck({ projectId: p.id, status: r.status, latencyMs: r.latencyMs, httpCode: r.httpCode, at: this.now().toISOString() })
+    // With a health URL the check is "deep": the app's own /api/health says whether its database and AI providers work. A bypass secret lets Helm through Vercel's login wall.
+    const headers = p.bypassEncrypted ? { 'x-vercel-protection-bypass': decrypt(p.bypassEncrypted) } : undefined
+    const r = await this.d.check(p.healthUrl || p.url, { deep: !!p.healthUrl, headers })
+    await this.d.store.addCheck({ projectId: p.id, status: r.status, latencyMs: r.latencyMs, httpCode: r.httpCode, detail: r.detail, at: this.now().toISOString() })
     const recent = await this.d.store.recentChecks(p.id, 3)
     const open = await this.d.store.openIncidentFor(p.id)
     const verdict = evaluateIncident(recent, !!open)
     if (verdict === 'open') {
       const inc = await this.d.store.openIncident(p.id)
       if (!inc) return // another run already opened it
-      await this.d.sendAlert('down', p, `${p.name} failed 3 checks in a row`)
+      const why = recent.at(-1) as { detail?: string } | undefined
+      await this.d.sendAlert('down', p, `${p.name} failed 3 checks in a row${why?.detail ? ` (${why.detail})` : ''}`)
       await this.d.store.log({ projectId: p.id, kind: 'down', detail: 'Incident opened' })
       await this.attemptRecovery(p, inc.id)
     } else if (verdict === 'resolve' && open) {

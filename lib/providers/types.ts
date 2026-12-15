@@ -1,6 +1,10 @@
 export type Provider = 'github' | 'railway' | 'render' | 'heroku' | 'digitalocean' | 'huggingface' | 'cloudflare' | 'supabase' | 'vercel' | 'netlify' | 'apikey'
 export type RemoteResource = { externalId: string; name: string; url?: string; kind: 'site' | 'repo' | 'db' | 'worker' }
+/** Something worth knowing that happened on a provider (a deployment finishing, a workflow failing, a database being paused). */
+export type WatchEvent = { kind: 'deploy' | 'ci' | 'status'; key: string; project: string; state: string; ok: boolean; detail: string; at: string; url?: string }
 export interface ProviderAdapter {
+  /** Recent events from the provider (polled: webhooks need paid plans). `key` must be unique and stable so each event is recorded once. */
+  watch?(token: string): Promise<WatchEvent[]>
   verify(token: string): Promise<{ ok: boolean; identity?: string }>
   listResources(token: string): Promise<RemoteResource[]>
   redeploy?(token: string, ref: string): Promise<void>

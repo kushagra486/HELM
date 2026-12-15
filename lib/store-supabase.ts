@@ -4,7 +4,7 @@ import type { Store, App, AppLink, ProviderAccount, Project, CheckRow, Incident,
 
 const must = <T>(r: { data: T | null; error: any }): T => { if (r.error) throw new Error(r.error.message); return r.data as T }
 const acc = (r: any): ProviderAccount => ({ id: r.id, provider: r.provider, label: r.label, encryptedToken: r.encrypted_token, status: r.status, canWrite: r.can_write })
-const proj = (r: any): Project => ({ id: r.id, name: r.name, url: r.url, hostAccountId: r.host_account_id ?? undefined, repoAccountId: r.repo_account_id ?? undefined, hostRef: r.host_ref ?? undefined, notes: r.notes ?? undefined, autorecover: r.autorecover, externalKey: r.external_key ?? undefined, appId: r.app_id ?? undefined })
+const proj = (r: any): Project => ({ id: r.id, name: r.name, url: r.url, hostAccountId: r.host_account_id ?? undefined, repoAccountId: r.repo_account_id ?? undefined, hostRef: r.host_ref ?? undefined, notes: r.notes ?? undefined, autorecover: r.autorecover, externalKey: r.external_key ?? undefined, appId: r.app_id ?? undefined, healthUrl: r.health_url ?? undefined, bypassEncrypted: r.bypass_encrypted ?? undefined })
 const inc = (r: any): Incident => ({ id: r.id, projectId: r.project_id, startedAt: r.started_at, resolvedAt: r.resolved_at ?? undefined, recoveryTried: r.recovery_tried })
 const sec = (r: any): SecretRow => ({ id: r.id, projectId: r.project_id ?? undefined, name: r.name, service: r.service, encryptedValue: r.encrypted_value, expiresAt: r.expires_at ?? undefined, expiryAlerted: r.expiry_alerted })
 
@@ -18,10 +18,10 @@ export class SupabaseStore implements Store {
   async findProjectByKey(k: string) { const r = must(await this.db.from('projects').select().eq('external_key', k).maybeSingle()); return r ? proj(r) : undefined }
   async getProject(id: string) { const r = must(await this.db.from('projects').select().eq('id', id).maybeSingle()); return r ? proj(r) : undefined }
   async listProjects() { return must(await this.db.from('projects').select().order('name')).map(proj) }
-  async addCheck(c: Omit<CheckRow, 'id'>) { must(await this.db.from('checks').insert({ project_id: c.projectId, status: c.status, latency_ms: c.latencyMs, http_code: c.httpCode, at: c.at }).select()) }
+  async addCheck(c: Omit<CheckRow, 'id'>) { must(await this.db.from('checks').insert({ project_id: c.projectId, status: c.status, latency_ms: c.latencyMs, http_code: c.httpCode, detail: c.detail, at: c.at }).select()) }
   async recentChecks(pid: string, n: number): Promise<CheckRow[]> {
     const rows = must(await this.db.from('checks').select().eq('project_id', pid).order('at', { ascending: false }).limit(n))
-    return rows.reverse().map((r: any) => ({ id: r.id, projectId: r.project_id, status: r.status, latencyMs: r.latency_ms, httpCode: r.http_code ?? undefined, at: r.at }))
+    return rows.reverse().map((r: any) => ({ id: r.id, projectId: r.project_id, status: r.status, latencyMs: r.latency_ms, httpCode: r.http_code ?? undefined, detail: r.detail ?? undefined, at: r.at }))
   }
   async openIncident(pid: string) {
     const r = await this.db.from('incidents').insert({ project_id: pid }).select().single()
@@ -57,6 +57,10 @@ export class SupabaseStore implements Store {
   }
   async listLinks(): Promise<AppLink[]> { return must(await this.db.from('app_links').select().order('label')).map((r: any) => ({ id: r.id, appId: r.app_id, kind: r.kind, label: r.label, url: r.url ?? undefined, ref: r.ref ?? undefined, provider: r.provider ?? undefined })) }
   async setProjectApp(projectId: string, appId: string | null) { must(await this.db.from('projects').update({ app_id: appId }).eq('id', projectId).select()) }
+  async setProjectHealth(projectId: string, h: { healthUrl?: string | null; bypassEncrypted?: string | null }) {
+    const patch: Record<string, unknown> = {}; if ('healthUrl' in h) patch.health_url = h.healthUrl ?? null; if ('bypassEncrypted' in h) patch.bypass_encrypted = h.bypassEncrypted ?? null
+    must(await this.db.from('projects').update(patch).eq('id', projectId).select())
+  }
   async linkSecret(secretId: string, appId: string) { must(await this.db.from('secret_apps').upsert({ secret_id: secretId, app_id: appId }, { onConflict: 'secret_id,app_id' }).select()) }
   async listSecretApps() { return must(await this.db.from('secret_apps').select()).map((r: any) => ({ secretId: r.secret_id, appId: r.app_id })) }
   private async dump(table: string, since?: string) {

@@ -1,4 +1,4 @@
-import { AutoRecoverToggle, AddSecretForm } from '@/features/projects/forms'
+import { AutoRecoverToggle, AddSecretForm, HealthForm } from '@/features/projects/forms'
 import { notFound } from 'next/navigation'
 import { makeHub } from '@/lib/server'
 import { ingestToken } from '@/lib/ingest'
@@ -23,6 +23,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     <h2>Live status history</h2>
     <StatusStrip label="status over the last 7 days" cells={hourly.slice(-168).map(h => ({ status: h.down ? (h.up ? 'slow' : 'down') : 'up', title: `${h.hour.slice(0, 13)}h — ${h.up} up, ${h.down} down, ${h.avgLatency} ms` }))} />
     <div className="cgrid"><LineChart title="Response time (hourly avg)" unit=" ms" data={hourly.map(h => ({ x: h.hour, y: h.avgLatency }))} /><BarChart title="Checks per hour" goodLabel="up" badLabel="down" goodColor="#16a34a" data={hourly.slice(-48).map(h => ({ label: h.hour.slice(0, 13), value: h.up, value2: h.down }))} /></div>
+    <h2>Health check</h2>
+    <p className="muted">{p.healthUrl ? 'Deep check: Helm calls this address, and the app reports whether its database and AI providers work.' : 'Basic check: Helm only confirms the address answers. Add the app\'s /api/health address for a deep check.'}{checks.at(-1)?.detail && <> Last result: <b>{checks.at(-1)!.detail}</b></>}</p>
+    <HealthForm id={p.id} healthUrl={p.healthUrl} hasBypass={!!p.bypassEncrypted} />
     <h2>Recovery</h2><AutoRecoverToggle id={p.id} on={p.autorecover} canRedeploy={!!(host?.canWrite && getAdapter(host.provider).redeploy)} />
     <h2>Incidents</h2>{incidents.length ? <table><tbody>{incidents.map(i => <tr key={i.id}><td>{i.startedAt.slice(0, 16).replace('T', ' ')}</td><td>{i.resolvedAt ? `resolved ${i.resolvedAt.slice(0, 16).replace('T', ' ')}` : <span className="err">ongoing</span>}</td></tr>)}</tbody></table> : <p className="muted">None. 🎉</p>}
     <h2>API & LLM keys</h2>

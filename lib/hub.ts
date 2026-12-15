@@ -1,9 +1,12 @@
 import { encrypt, decrypt, mask } from './vault'
 import { evaluateIncident, type Check } from './checker'
 import { AuthError, type Provider, type ProviderAdapter } from './providers/types'
-import type { Store, Project, ProviderAccount } from './store'
+import type { Store, Project } from './store'
+import { validateKey } from './keys'
+import { verifyIngestToken, sanitize } from './ingest'
+import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats } from './analysis'
 
-export type AlertKind = 'down' | 'recovered' | 'expiring'
+export type AlertKind = 'down' | 'recovered' | 'expiring' | 'key'
 export type HubDeps = {
   store: Store
   getAdapter: (p: Provider) => ProviderAdapter
@@ -100,5 +103,41 @@ export class Hub {
       await this.d.sendAlert('expiring', p, `${s.name} (${s.service}) expires ${s.expiresAt.slice(0, 10)}`)
       await this.d.store.updateSecret(s.id, { expiryAlerted: true })
     }
+  }
+
+  // ---- insights ----
+  async ingest(projectId: string, token: string, payload: unknown) {
+    if (!verifyIngestToken(projectId, token)) throw new Error('Invalid ingest token')
+    const { kind, data } = sanitize(payload)
+    let secretId: string | undefined
+    if (kind === 'usage' && data.keyName) secretId = (await this.d.store.listSecrets(projectId)).find(x => x.name === data.keyName)?.id
+    await this.d.store.addEvent({ kind, projectId, secretId, at: this.now().toISOString(), data })
+  }
+
+  async recordHubLogin(i: { ok: boolean; ip?: string; ua?: string; email?: string }) {
+    await this.d.store.addEvent({ kind: 'hub_login', at: this.now().toISOString(), data: { ok: i.ok, ip: i.ip, ua: i.ua?.slice(0, 200), email: i.email } })
+  }
+
+  async checkKeys() {
+    for (const s of await this.d.store.listSecrets()) {
+      const r = await validateKey(s.service, decrypt(s.encryptedValue))
+      if (r.status === 'unchecked') continue
+      const prev = (await this.d.store.listEvents({ kind: 'keycheck', secretId: s.id, limit: 1 })).at(-1)?.data.status
+      await this.d.store.addEvent({ kind: 'keycheck', projectId: s.projectId, secretId: s.id, at: this.now().toISOString(), data: { status: r.status, detail: r.detail } })
+      if (r.status === 'invalid' && prev !== 'invalid') {
+        const p = await this.d.store.getProject(s.projectId)
+        if (p) await this.d.sendAlert('key', p, `${s.name} (${s.service}) key was rejected by the provider — revoked or expired?`)
+      }
+    }
+  }
+
+  async runAnalysis() {
+    const now = this.now(); const iso = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
+    const [usage, errors, logins] = await Promise.all([this.d.store.listEvents({ kind: 'usage', since: iso(30) }), this.d.store.listEvents({ kind: 'error', since: iso(7) }), this.d.store.listEvents({ since: iso(30) })])
+    const projects: Record<string, unknown> = {}
+    for (const p of await this.d.store.listProjects()) projects[p.id] = { name: p.name, uptime24h: uptimeStats((await this.d.store.recentChecks(p.id, 288))), openIncident: !!(await this.d.store.openIncidentFor(p.id)) }
+    const snapshot = { projects, errorGroups: groupErrors(errors).slice(0, 10), usageByDay: usageByDay(usage), usageByModel: usageBy(usage, 'model').slice(0, 10), logins: loginSummary(logins, now) }
+    await this.d.store.addEvent({ kind: 'analysis', at: now.toISOString(), data: snapshot })
+    return snapshot
   }
 }

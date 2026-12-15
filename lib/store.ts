@@ -6,6 +6,8 @@ export type Project = { id: string; name: string; url: string; hostAccountId?: s
 export type CheckRow = { id: string; projectId: string; status: CheckStatus; latencyMs: number; httpCode?: number; at: string }
 export type Incident = { id: string; projectId: string; startedAt: string; resolvedAt?: string; recoveryTried?: boolean }
 export type SecretRow = { id: string; projectId: string; name: string; service: string; encryptedValue: string; expiresAt?: string; expiryAlerted?: boolean }
+export type EventKind = 'usage' | 'error' | 'login' | 'hub_login' | 'keycheck' | 'analysis'
+export type EventRow = { id: string; kind: EventKind; projectId?: string; secretId?: string; at: string; data: Record<string, any> }
 export type AlertLog = { id: string; projectId: string; kind: string; at: string; detail: string }
 
 export interface Store {
@@ -29,6 +31,9 @@ export interface Store {
   getSecret(id: string): Promise<SecretRow | undefined>
   listSecrets(projectId?: string): Promise<SecretRow[]>
   updateSecret(id: string, patch: Partial<SecretRow>): Promise<void>
+  addEvent(e: Omit<EventRow, 'id'>): Promise<void>
+  /** oldest -> newest */
+  listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }): Promise<EventRow[]>
   log(a: Omit<AlertLog, 'id' | 'at'>): Promise<void>
   listLog(projectId?: string): Promise<AlertLog[]>
 }
@@ -59,6 +64,12 @@ export class MemoryStore implements Store {
   async getSecret(id: string) { return this.secrets.find(s => s.id === id) }
   async listSecrets(pid?: string) { return this.secrets.filter(s => !pid || s.projectId === pid) }
   async updateSecret(id: string, p: Partial<SecretRow>) { Object.assign(this.secrets.find(s => s.id === id)!, p) }
+  events: EventRow[] = []
+  async addEvent(e: Omit<EventRow, 'id'>) { this.events.push({ ...e, id: this.id() }) }
+  async listEvents(q: { kind?: EventKind; projectId?: string; secretId?: string; since?: string; limit?: number }) {
+    const r = this.events.filter(e => (!q.kind || e.kind === q.kind) && (!q.projectId || e.projectId === q.projectId) && (!q.secretId || e.secretId === q.secretId) && (!q.since || e.at >= q.since))
+      .sort((a, b) => a.at.localeCompare(b.at)); return q.limit ? r.slice(-q.limit) : r
+  }
   async log(a: Omit<AlertLog, 'id' | 'at'>) { this.logs.push({ ...a, id: this.id(), at: new Date().toISOString() }) }
   async listLog(pid?: string) { return this.logs.filter(l => !pid || l.projectId === pid) }
 }

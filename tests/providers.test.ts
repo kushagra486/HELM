@@ -23,12 +23,12 @@ describe('provider adapters', () => {
     const f = vi.fn(async () => json([{ id: 's1', name: 'blog', ssl_url: 'https://blog.test' }])); vi.stubGlobal('fetch', f)
     expect((await getAdapter('netlify').listResources('t'))[0].url).toBe('https://blog.test')
     f.mockResolvedValueOnce(json({})); await getAdapter('netlify').redeploy!('t', 's1')
-    expect(f.mock.calls.at(-1)![1]).toMatchObject({ method: 'POST' })
+    expect((f.mock.calls.at(-1) as any[])[1]).toMatchObject({ method: 'POST' })
   })
   it('cloudflare + supabase map', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ success: true, result: [{ id: 'z', name: 'x.com' }] })))
     expect((await getAdapter('cloudflare').listResources('t'))[0].url).toBe('https://x.com')
-    vi.stubGlobal('fetch', vi.fn(async () => json([{ id: 'abc', name: 'db1' }])))
+    vi.stubGlobal('fetch', vi.fn(async (..._a: any[]) => json([{ id: "abc", name: "db1" }])))
     expect((await getAdapter('supabase').listResources('t'))[0].kind).toBe('db')
   })
   it('non-auth server error throws', async () => {

@@ -1,0 +1,11 @@
+import { NextResponse } from 'next/server'
+import { makeHub } from '@/lib/server'
+export const maxDuration = 60
+export async function GET(req: Request) {
+  if (req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const { hub } = makeHub(); const now = new Date(); const first5 = now.getUTCMinutes() < 5
+  await hub.runChecks()
+  if (first5) { await hub.checkKeys(); await hub.checkExpiries() }     // hourly
+  const analysed = first5 && now.getUTCHours() === 0 ? await hub.runAnalysis() : null // daily
+  return NextResponse.json({ ok: true, ranKeyChecks: first5, analysed: !!analysed })
+}

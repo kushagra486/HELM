@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { groupErrors, usageByDay, usageBy, loginSummary, uptimeStats, checksByHour, type Ev } from '@/lib/analysis'
+import { countByDay, groupErrors, usageByDay, usageBy, loginSummary, uptimeStats, checksByHour, type Ev } from '@/lib/analysis'
 import { validateKey } from '@/lib/keys'
 import { MemoryStore } from '@/lib/store'
 import { Hub } from '@/lib/hub'
@@ -28,6 +28,13 @@ describe('analysis', () => {
     const cs = [{ status: 'up', latencyMs: 100, at: '2026-12-15T01:10:00Z' }, { status: 'down', latencyMs: 10, at: '2026-12-15T01:20:00Z' }, { status: 'up', latencyMs: 300, at: '2026-12-15T02:10:00Z' }] as any
     expect(uptimeStats(cs)).toMatchObject({ pct: 66.7, checks: 3 }); expect(checksByHour(cs)).toHaveLength(2)
     expect(uptimeStats([])).toMatchObject({ pct: null, checks: 0 })
+  })
+})
+
+describe('countByDay', () => {
+  it('splits ok/bad per day, sorted; empty safe', () => {
+    const r = countByDay([ev('hub_login', '2026-12-15T01:00:00Z', { ok: false }), ev('hub_login', '2026-12-14T01:00:00Z', { ok: true }), ev('hub_login', '2026-12-15T02:00:00Z', { ok: true })], e => e.data.ok === false)
+    expect(r).toEqual([{ day: '2026-12-14', ok: 1, bad: 0 }, { day: '2026-12-15', ok: 1, bad: 1 }]); expect(countByDay([])).toEqual([])
   })
 })
 

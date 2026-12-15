@@ -54,3 +54,10 @@ export const checksByHour = (checks: Chk[]) => {
   for (const c of checks) { const k = c.at.slice(0, 13) + ':00:00Z'; h.set(k, [...(h.get(k) ?? []), c]) }
   return [...h.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([hour, rows]) => ({ hour, up: rows.filter(r => r.status !== 'down').length, down: rows.filter(r => r.status === 'down').length, avgLatency: Math.round(rows.reduce((a, r) => a + (r.latencyMs ?? 0), 0) / rows.length) }))
 }
+
+/** Per-day counts split into ok/bad by a predicate (bad = failed login, error event, failed call...). */
+export const countByDay = (events: Ev[], isBad: (e: Ev) => boolean = () => true) => {
+  const m = new Map<string, { ok: number; bad: number }>()
+  for (const e of events) { const d = e.at.slice(0, 10); const c = m.get(d) ?? { ok: 0, bad: 0 }; isBad(e) ? c.bad++ : c.ok++; m.set(d, c) }
+  return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, c]) => ({ day, ...c }))
+}

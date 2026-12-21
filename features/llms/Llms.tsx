@@ -10,7 +10,7 @@ export default async function Llms() {
   return (<>
     <h1>AI services & keys</h1>
     <p className="muted">Every key grouped by provider: which apps use it, whether it is still accepted, which models it can reach, and token use over the last 30 days. Keys are checked every hour with a free, read-only call.</p>
-    {tokensByProvider.length > 0 && <div className="cgrid"><BarChart title="Tokens by provider (30 days)" goodLabel="tokens" badLabel="" data={tokensByProvider} /></div>}
+    {tokensByProvider.length > 0 && <div className="cgrid" style={{ maxWidth: 640 }}><BarChart title="Tokens by provider (30 days)" goodLabel="tokens" badLabel="" data={tokensByProvider} /></div>}
     {o.llm.map(p => (
       <section key={p.service} className="card" style={{ marginTop: 14 }}>
         <h2 style={{ marginTop: 0 }}>{p.service}</h2>

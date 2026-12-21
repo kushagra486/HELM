@@ -29,10 +29,10 @@ export const BarChart = ({ title, data, height = 170, goodLabel = 'ok', badLabel
   return (
     <figure className="chart"><figcaption>{title} <span className="legend"><i style={{ background: goodColor }} />{goodLabel} <i style={{ background: C.down }} />{badLabel}</span></figcaption>
       <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={title}>
-        {[0, 0.5, 1].map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={pad.t + ih * t} y2={pad.t + ih * t} stroke={C.grid} /><text x={pad.l - 6} y={pad.t + ih * t + 4} textAnchor="end" fontSize="12" fill={C.text}>{max >= 5 ? Math.round(max * (1 - t)) : fmt(max * (1 - t))}</text></g>)}
+        {[0, 0.5, 1].map(t => <g key={t}><line x1={pad.l} x2={W - pad.r} y1={pad.t + ih * t} y2={pad.t + ih * t} stroke={C.grid} /><text x={pad.l - 6} y={pad.t + ih * t + 4} textAnchor="end" fontSize="12" fill={C.text}>{max >= 5 ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(Math.round(max * (1 - t))) : fmt(max * (1 - t))}</text></g>)}
         {data.map((d, i) => { const x = pad.l + (i + 0.5) * (iw / data.length) - bw / 2, h1 = (d.value / max) * ih, h2 = ((d.value2 ?? 0) / max) * ih
           return <g key={i}><rect x={x} y={pad.t + ih - h1} width={bw} height={h1} fill={goodColor}><title>{`${d.label}: ${d.value} ${goodLabel}`}</title></rect><rect x={x} y={pad.t + ih - h1 - h2} width={bw} height={h2} fill={C.down}><title>{`${d.label}: ${d.value2 ?? 0} ${badLabel}`}</title></rect>
-            {(data.length <= 8 || i % Math.ceil(data.length / 6) === 0) && <text x={x + bw / 2} y={height - 6} fontSize="12" fill={C.text} textAnchor="middle">{d.label.slice(5)}</text>}</g> })}
+            {(data.length <= 8 || i % Math.ceil(data.length / 6) === 0) && <text x={x + bw / 2} y={height - 6} fontSize="12" fill={C.text} textAnchor="middle">{/^\d{4}-\d\d-\d\d/.test(d.label) ? d.label.slice(5) : d.label}</text>}</g> })}
       </svg></figure>)
 }
 
